@@ -11,7 +11,7 @@ NAMES = ["x", "y", "rot", "neck", "neck_back", "shoulder", "slope", "chest", "ar
 MIRROR = np.array([1, 6, 5, 4, 3, 2, 33, 32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7]) - 1
 
 
-def outline(P):
+def outline(P, raglan=False):
     c, s = np.cos(P["rot"]), np.sin(P["rot"])
     R = np.array([[c, s], [-s, c]])
     o = np.array([P["x"], P["y"]])
@@ -21,10 +21,11 @@ def outline(P):
     neck = [(n * k, P["neck_back"] * (1 - k * k)) for k in t]
     up = P["collar"]  # высокий ворот: столбик над горловиной
     body = [(n, -up)] + right + [(-x, y) for x, y in right[::-1]] + [(-n, -up)] + [(x, y - up) for x, y in neck]
+    if raglan:  # плечо целиком уходит в рукав
+        body = [q for q in body if q not in ((sh, P["slope"]), (-sh, P["slope"]))]
     out = [np.array(body)]
     for g, a1, a2 in ((-1, P["a1l"], P["a2l"]), (1, P["a1r"], P["a2r"])):
         S, A = np.array([g * sh, P["slope"]]), np.array([g * ch, P["armpit"]])
-        top = np.hypot(*(S - A))
         # угол от вертикали вниз, положительный — наружу
         d1, d2 = (np.array([g * np.sin(a), np.cos(a)]) for a in (a1, a2))
         n1, n2 = (np.array([d[1], -d[0]]) * g for d in (d1, d2))  # наружная сторона
@@ -33,15 +34,16 @@ def outline(P):
         W = E + d2 * half
         m = n1 + n2
         m = m / (np.hypot(*m) + 1e-9)
-        out.append(np.array([S, E, W, W - n2 * P["cuff"], E - m * P["elbow"], A]))
+        arm = [S, E, W, W - n2 * P["cuff"], E - m * P["elbow"], A]
+        out.append(np.array(([np.array([g * n, 0])] if raglan else []) + arm))
     return [q @ R + o for q in out]
 
 
-def front_neck(P, depth):
-    """Линия горловины переда: дуга заданной глубины."""
+def front_neck(P, depth, vee=False):
+    """Линия горловины переда: дуга или мыс заданной глубины."""
     c, s = np.cos(P["rot"]), np.sin(P["rot"])
     k = np.linspace(-1, 1, 17)
-    a = np.sqrt(1 - k * k)
+    a = 1 - abs(k) if vee else np.sqrt(1 - k * k)
     return np.stack([P["neck"] * k, depth * a], 1) @ np.array([[c, s], [-s, c]]) + [P["x"], P["y"]]
 
 

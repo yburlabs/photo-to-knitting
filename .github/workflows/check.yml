@@ -1,0 +1,17 @@
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: node tests/pattern.test.js
+      - run: uvx ruff check .
+      - run: uv run --no-project --with pytest --with numpy --with opencv-python-headless --with cma pytest tests

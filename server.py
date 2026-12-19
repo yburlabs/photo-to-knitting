@@ -102,12 +102,27 @@ def redraw(P, px):
     Q = dict(P)
     Q.update(neck=px["neck"] / 2, neck_back=px["neck_back"], shoulder=px["shoulders"] / 2, slope=px["slope"], chest=px["chest"] / 2,
              armpit=px["armhole"] + px["slope"], hem=px["hem"] / 2, length=px["length"], sleeve=px["sleeve"], cuff=px["cuff"],
-             elbow=(px["armhole"] + px["cuff"]) / 2)
+             elbow=(px["upper"] + px["cuff"]) / 2)
     return Q
 
 
 app = FastAPI()
 photos = OrderedDict()  # последние фото с готовым кодом SAM
+
+
+def near(rgb, x, y):
+    """Тап и точки вокруг него похожего цвета: SAM меньше путает вещь с надписью или воротом."""
+    h, w = rgb.shape[:2]
+    lab = cv2.cvtColor(cv2.GaussianBlur(rgb, (9, 9), 0), cv2.COLOR_RGB2LAB).astype(int)
+    x, y = int(np.clip(x, 0, w - 1)), int(np.clip(y, 0, h - 1))
+    out, r = [(x, y)], max(h, w) * 0.05
+    for a in range(0, 360, 45):
+        for k in (2, 1):  # сначала подальше
+            u, v = int(x + k * r * np.cos(np.radians(a))), int(y + k * r * np.sin(np.radians(a)))
+            if 0 <= u < w and 0 <= v < h and np.abs(lab[v, u] - lab[y, x]).max() < 14:
+                out.append((u, v))
+                break
+    return out
 
 
 class Cut(BaseModel):
@@ -118,6 +133,8 @@ class Cut(BaseModel):
 class Draw(BaseModel):
     P: dict[str, float]
     px: dict[str, float]
+    raglan: bool = False
+    vee: bool = False
 
 
 @app.post("/api/photo")
@@ -146,8 +163,16 @@ def cut(c: Cut):
     p = find(c.id)
     if not any(t[2] for t in c.taps):
         raise HTTPException(400, "Нажмите на саму вещь")
-    tap = [dict(type="point", label=int(bool(k)), data=[round(x), round(y)]) for x, y, k in c.taps]
-    m = clean(np.array(p["sam"].predict(sam_prompt=tap)[0]) > 127)
+
+    def mask(taps):
+        tap = [dict(type="point", label=int(bool(k)), data=[round(x), round(y)]) for x, y, k in taps]
+        return clean(np.array(p["sam"].predict(sam_prompt=tap)[0]) > 127)
+
+    m = mask(c.taps)
+    if len(c.taps) == 1 and (m is None or m.mean() < 0.05):  # попали в надпись, ворот или складку
+        wide = mask([(u, v, 1) for u, v in near(p["rgb"], round(c.taps[0][0]), round(c.taps[0][1]))])
+        if wide is not None and (m is None or wide.sum() > m.sum()):
+            m = wide
     if m is None or m.mean() < 0.01:
         p["mask"] = None
         raise HTTPException(422, "Здесь вещь не нашлась. Нажмите ближе к её середине")
@@ -168,7 +193,7 @@ def measure(key: str):
 @app.post("/api/outline")
 def draw(d: Draw):
     Q = redraw(d.P, d.px)
-    return dict(parts=[q.round(1).tolist() for q in outline(Q)], neck=front_neck(Q, d.px["neck_depth"]).round(1).tolist())
+    return dict(parts=[q.round(1).tolist() for q in outline(Q, d.raglan)], neck=front_neck(Q, d.px["neck_depth"], d.vee).round(1).tolist())
 
 
 app.mount("/", StaticFiles(directory=ROOT / "web", html=True))

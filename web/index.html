@@ -13,6 +13,7 @@
       <p id="say" role="status"></p>
       <div class="bar">
         <button id="more" aria-pressed="true">Добавить кусок</button><button id="less" aria-pressed="false">Убрать лишнее</button>
+        <button id="low" aria-pressed="false" hidden>Указать низ выреза</button>
         <button id="undo">Отменить тап</button><button id="turn">Повернуть</button><button id="other">Другое фото</button>
       </div>
       <ul class="legend" id="legend" hidden><li><i class="l1"></i>вырезанная вещь</li><li><i class="l2"></i>выкройка по схеме</li></ul>
@@ -33,13 +34,20 @@
         <label><span>Рядов в 10 см</span><input id="gr" type="number" inputmode="decimal" step="0.5" min="5" max="70"></label>
         <label><span>Чем вяжем</span><select id="how"><option value="knit">Спицы</option><option value="hook">Крючок</option></select></label>
       </div>
+      <h3>Крой</h3>
+      <p>По контуру его не видно, выберите сами.</p>
+      <div class="grid three">
+        <label><span>Рукав</span><select id="cut"><option value="drop">Прямой</option><option value="raglan">Реглан</option></select></label>
+        <label><span>Перед</span><select id="front"><option value="solid">Цельный</option><option value="open">На пуговицах</option></select></label>
+        <label><span>Вырез</span><select id="neckline"><option value="round">Круглый</option><option value="v">Мысом</option></select></label>
+      </div>
       <details><summary>Мерки, см</summary><p>Сняты с фото. Исправьте, если измерили точнее.</p><div class="grid three" id="dims"></div><button id="reset">Вернуть с фото</button></details>
       <div id="msg" role="status"></div>
     </div>
   </section>
   <section id="result" hidden>
     <h2>Выкройка</h2>
-    <p>Размеры готовых деталей в сантиметрах, без швов. Крой один: перед и спинка цельные, рукав прямой, пройма с подрезом. Кардиган тоже посчитается как цельный свитер.</p>
+    <p>Размеры готовых деталей в сантиметрах, без швов.</p>
     <div id="pcs"></div>
     <div class="head"><h2 id="pname"></h2><div class="bar" id="parts" role="group" aria-label="Детали"></div></div>
     <div class="cols">

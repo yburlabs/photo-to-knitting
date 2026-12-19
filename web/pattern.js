@@ -1,5 +1,5 @@
 // Расчёт выкройки: размеры в сантиметрах и плотность → детали по рядам.
-// Каждый ряд хранит действия d: [вид, петель, сторона]; текст и проверка строятся из них.
+// Каждый ряд хранит отрезки петель seg и действия d: [вид, петель, ...]. Текст и проверка строятся из действий.
 (function (root) {
   const odd = x => { const n = Math.round(x); return n % 2 ? n : n + (x >= n ? 1 : -1); };
   const even = x => 2 * Math.round(x / 2);
@@ -11,74 +11,139 @@
     if (n > slots) return null;
     return Array.from({ length: n }, (_, i) => a + 2 * Math.floor((i + 0.5) * slots / n));
   }
+  // то же, но если лицевых рядов не хватило, остаток идёт в изнаночные
+  function dense(n, from, to) {
+    const one = spread(n, from, to);
+    if (one) return one;
+    const a = from % 2 ? from : from + 1, slots = Math.max(0, Math.floor((to - a) / 2) + 1), rest = spread(n - slots, a, to - 1);
+    return rest && [...Array.from({ length: slots }, (_, i) => a + 2 * i), ...rest.map(r => r + 1)].sort((x, y) => x - y);
+  }
 
   function calc(m) {
-    const s = m.gs / 10, q = m.gr / 10, err = [], warn = [];
+    const s = m.gs / 10, q = m.gr / 10, err = [], warn = [], raglan = m.cut === 'raglan', open = m.front === 'open', vee = m.neckline === 'v';
     const W = odd(m.chest * s), H = odd(m.hem * s), T = even(m.length * q), rib = Math.max(2, even(m.rib * q));
-    const NK = Math.min(odd(m.neck * s), W - 10), sd = Math.max(0, even(m.slope * q)), ah = even(m.armhole * q);
-    const arm = Math.max(0, Math.round((m.chest - m.shoulders) / 2 * s));
-    const sh = (W - 2 * arm - NK) / 2, A = T - sd - ah + 1;
-    if (sh < 4) err.push('Плечо выходит уже 4 петель: проверьте ширину, плечи и горловину');
+    let NK = Math.min(odd(m.neck * s), W - 10);
+    const sd = raglan ? 0 : Math.max(0, even(m.slope * q)), ah = even((raglan ? m.armhole + m.slope : m.armhole) * q);
+    // подрез под мышкой: в реглане около 2,5 см, в прямой пройме всё, что шире плеч
+    const arm = raglan ? Math.max(2, Math.round(2.5 * s)) : Math.max(0, Math.round((m.chest - m.shoulders) / 2 * s));
+    // реглан: верх рукава занимает часть горловины
+    const t = raglan ? Math.max(3, odd(Math.min(5, m.neck * .3) * s)) : 0, B = raglan ? odd((m.neck - t / s) * s) : 0;
+    if (raglan) NK = B + t;
+    const sh = raglan ? 0 : (W - 2 * arm - NK) / 2, A = T - sd - ah + 1, gap = open ? odd(m.band * s) : 0;
+    if (!raglan && sh < 4) err.push('Плечо выходит уже 4 петель: проверьте ширину, плечи и горловину');
     if (A < rib + 5) err.push('Пройма начинается слишком низко: проверьте длину и глубину проймы');
     if (ah < 6) err.push('Пройма слишком мелкая');
     const diff = (W - H) / 2, side = spread(Math.abs(diff), rib + 1, A - 2);
     if (!side) err.push('Низ и грудь слишком разные: прибавки не помещаются');
-    if (arm / s > 7) warn.push('Плечи намного уже груди. Здесь прямая пройма с подрезом, настоящий втачной рукав программа пока не считает');
+    if (!raglan && arm / s > 7) warn.push('Плечи намного уже груди. Прямая пройма выйдет с глубоким подрезом, попробуйте реглан');
+    const nr = (W - 2 * arm - B) / 2, rag = raglan ? nr >= 0 && dense(nr, A + 2, T) : [];
+    if (raglan && !rag) err.push('Реглан слишком короткий для такой ширины: увеличьте глубину проймы');
 
-    function body(depth) {
-      const nd = Math.max(sd + 2, Math.max(4, even(depth * q))), K = T - nd + 1, steps = sd / 2 + 1;
-      let mid = Math.max(3, odd(NK * 0.45)), dec = (NK - mid) / 2;
+    const inc = new Set(side || []), incN = diff > 0 ? 1 : -1, ragSet = new Set(rag || []), off = Math.max(0, -diff), C = Math.max(W, H) / 2;
+    const steps = sd / 2 + 1, part = Array.from({ length: steps }, (_, i) => Math.floor(sh * (i + 1) / steps) - Math.floor(sh * i / steps));
+    const nw = raglan ? B - 2 : NK; // ширина выреза переда; у реглана по краям остаётся по петле
+
+    // Как меняются края корпуса в ряду r: [левый, правый], плюс — шире
+    function edges(r) {
+      const d = [], e = [0, 0];
+      if (inc.has(r)) { e[0] += incN; e[1] += incN; d.push(incN > 0 ? 'inc' : 'dec'); }
+      if (r === A) { if (arm) e[1] -= arm; d.push(arm ? 'right' : 'mark'); }
+      if (r === A + 1 && arm) { e[0] -= arm; d.push('left'); }
+      if (ragSet.has(r)) { e[0]--; e[1]--; d.push('rag'); }
+      if (r > T - sd) { const p = part[Math.floor((r - (T - sd) - 1) / 2)]; if (r % 2) { e[1] -= p; d.push('right'); } else { e[0] -= p; d.push('left'); } }
+      return [d, e];
+    }
+    // Вырез: первый ряд, сколько закрыть в середине и в каких рядах убавлять
+    function neckline(depth, v) {
+      const nd = Math.max(sd + 2, Math.max(4, even(depth * q))), K = T - nd + 1, least = open && v !== null ? gap : 1;
+      if (v) { const mid = least, dec = (nw - mid) / 2, at = dec >= 0 && dense(dec, K + 2, T); return { nd, K, mid, dec, at: at || [], bad: !at || K < rib + 3 }; }
+      let mid = Math.max(3, least, odd(nw * 0.45)), dec = (nw - mid) / 2;
       const room = Math.floor((nd - 1) / 2); // убавки через ряд, выше горловина идёт прямо
-      if (dec > room) { dec = room; mid = NK - 2 * dec; }
-      const part = Array.from({ length: steps }, (_, i) => Math.floor(sh * (i + 1) / steps) - Math.floor(sh * i / steps));
-      const rows = [], off = Math.max(0, -diff), inc = new Set(side || []);
-      let lo = off + Math.max(0, diff), hi = lo + H, a, b;
-      const C = Math.max(W, H) / 2; // середина детали: горловина строится от неё, даже если начинается ниже проймы
-      if (diff < 0) { lo = 0; hi = H; }
-      for (let r = 1; r <= T; r++) {
-        const d = [];
-        if (inc.has(r)) { if (diff > 0) { lo--; hi++; d.push(['inc', 1, 'both']); } else { lo++; hi--; d.push(['dec', 1, 'both']); } }
-        if (r === A) { if (arm) { hi -= arm; d.push(['off', arm, 'right', r > K]); } else d.push(['mark', 0, '']); }
-        if (r === A + 1 && arm) { lo += arm; d.push(['off', arm, 'left', r > K]); }
-        if (r === K) { a = C - mid / 2; b = a + mid; d.push(['split', mid, hi - b, a - lo]); }
-        if (r > K && (r - K) % 2 === 0 && (r - K) / 2 <= dec) { a--; b++; d.push(['neck', 1, 'both']); }
-        if (r > T - sd) { // скос плеча: правый край в лицевых рядах, левый в изнаночных
-          const i = Math.floor((r - (T - sd) - 1) / 2);
-          if (r % 2) hi -= part[i]; else lo += part[i];
-          d.push(['off', part[i], r % 2 ? 'right' : 'left', true]);
-        }
-        rows.push({ seg: r >= K ? [[lo, a], [b, hi]] : [[lo, hi]], d, rib: r <= rib });
-      }
-      return { rows, W: Math.max(W, H), mid, dec, nd, last: part[steps - 1], cast: H };
+      if (dec > room) { dec = room; mid = nw - 2 * dec; }
+      return { nd, K, mid, dec, at: Array.from({ length: dec }, (_, i) => K + 2 + 2 * i), bad: dec < 0 || K < rib + 3 };
     }
 
-    const c0 = odd(2 * m.cuff * s), c1 = odd(2 * ah / q * s), L = even(m.sleeve * q), st = even(arm / s * q);
-    const e = (c1 - c0) / 2, sRib = Math.min(rib, Math.max(2, even(L * 0.2))), at = spread(Math.abs(e), sRib + 1, L - st - 1);
+    function whole(N) { // цельная деталь; N = null у спинки реглана
+      const rows = [], at = new Set(N ? N.at : []);
+      let lo = off + Math.max(0, diff), hi = lo + H, a, b;
+      if (diff < 0) { lo = 0; hi = H; }
+      for (let r = 1; r <= T; r++) {
+        const [kinds, e] = edges(r), d = [], cut = N && r > N.K; lo -= e[0]; hi += e[1];
+        for (const k of kinds) d.push(k === 'right' ? ['off', -e[1], 'right', cut] : k === 'left' ? ['off', -e[0], 'left', cut] : k === 'mark' ? ['mark', 0] : [k, 1]);
+        if (N && r === N.K) { a = C - N.mid / 2; b = a + N.mid; d.push(['split', N.mid, hi - b, a - lo]); }
+        if (at.has(r)) { a--; b++; d.push(['neck', 1]); }
+        rows.push({ seg: N && r >= N.K ? [[lo, a], [b, hi]] : [[lo, hi]], d, rib: r <= rib });
+      }
+      return { rows, W: Math.max(W, H), cast: H, last: raglan ? (N ? 1 : B) : part[steps - 1], ...(N || { mid: B, dec: 0, nd: 0 }) };
+    }
+
+    function half(N, right) { // полочка: right — половина справа на схеме
+      const rows = [], at = new Set(N.at), x0 = right ? C + gap / 2 : 0, bind = (N.mid - gap) / 2, when = right ? N.K + 1 : N.K, w = right ? 1 : 0;
+      let out = (right ? C + H / 2 : C - H / 2), inner = right ? C + gap / 2 : C - gap / 2;
+      for (let r = 1; r <= T; r++) {
+        const [kinds, e] = edges(r), d = [], g = right ? 1 : -1;
+        for (const k of kinds) {
+          if (k === 'left' || k === 'right') { if ((k === 'right') === right) { out += g * e[w]; d.push(['off', -e[w], 'side']); } }
+          else if (k === 'mark') d.push(['mark', 0]);
+          else { out += g * (k === 'inc' ? 1 : -1); d.push([k + '1', 1]); }
+        }
+        if (r === when && bind) { inner += g * bind; d.push(['off', bind, 'neck']); } else if (r === N.K && vee) d.push(['mark', 0, 'v']);
+        if (at.has(r)) { inner += g; d.push(['neck1', 1]); }
+        rows.push({ seg: [right ? [inner - x0, out - x0] : [out, inner]], d, rib: r <= rib });
+      }
+      const cast = (H - gap) / 2;
+      return { rows, W: (Math.max(W, H) - gap) / 2, cast, last: raglan ? 1 : part[steps - 1], ...N };
+    }
+
+    // рукав снизу вверх; у реглана сверху клин в столько же рядов, сколько у корпуса
+    const c0 = odd(2 * m.cuff * s), top = raglan ? Math.hypot((m.shoulders - m.neck) / 2, m.slope) : 0;
+    const c1 = raglan ? Math.max(odd(2 * m.upper * s), 2 * arm + t) : odd(2 * ah / q * s), up = raglan ? ah : 0;
+    const L = even((m.sleeve + top) * q), under = L - up, st = raglan ? 0 : even(arm / s * q);
+    const e = (c1 - c0) / 2, sRib = Math.min(rib, Math.max(2, even(under * 0.2))), at = under > 8 && spread(Math.abs(e), sRib + 1, under - st - 1);
     if (!at) err.push('Рукав слишком короткий: прибавки не помещаются');
-    const set = new Set(at || []), sl = [], SW = Math.max(c0, c1);
+    const cap = raglan ? dense((c1 - 2 * arm - t) / 2, under + 3, L) : [];
+    if (!cap) err.push('Рукав сверху слишком широкий для такого реглана');
+    const set = new Set(at || []), capSet = new Set(cap || []), sl = [], SW = Math.max(c0, c1);
     let lo = (SW - c0) / 2, hi = lo + c0;
     for (let r = 1; r <= L; r++) {
       const d = [];
-      if (set.has(r)) { if (e > 0) { lo--; hi++; d.push(['inc', 1, 'both']); } else { lo++; hi--; d.push(['dec', 1, 'both']); } }
+      if (set.has(r)) { if (e > 0) { lo--; hi++; d.push(['inc', 1]); } else { lo++; hi--; d.push(['dec', 1]); } }
+      if (raglan && r === under + 1) { hi -= arm; d.push(['off', arm, 'right']); }
+      if (raglan && r === under + 2) { lo += arm; d.push(['off', arm, 'left']); }
+      if (capSet.has(r)) { lo++; hi--; d.push(['rag', 1]); }
       sl.push({ seg: [[lo, hi]], d, rib: r <= sRib });
     }
-    const F = body(m.neck_depth), B = body(Math.min(m.neck_back, m.neck_depth));
-    const pick = even(F.mid + B.mid + 2 * Math.round(F.nd * .75) + 2 * Math.round(B.nd * .75));
-    return { s, q, W, H, T, rib, NK, sd, ah, A, arm, sh, c0, c1, L, st, err, warn, pick,
-      parts: { front: F, back: B, sleeve: { rows: sl, W: SW, cast: c0, last: c1 } } };
+
+    const N = neckline(m.neck_depth, vee);
+    if (N.bad) err.push(vee ? 'Вырез мысом не помещается: проверьте его глубину и ширину горловины' : open ? 'Планка шире горловины: сделайте её уже' : 'Горловина слишком глубокая или узкая');
+    if (open && (H - gap) / 2 < 6) err.push('Полочка выходит слишком узкой');
+    const parts = { sleeve: { rows: sl, W: SW, cast: c0, last: raglan ? t : c1 } }, K = N;
+    if (!err.length) {
+      parts.back = whole(raglan ? null : neckline(Math.min(m.neck_back, m.neck_depth), null));
+      if (open) { parts.left = half(N, true); parts.right = half(N, false); } else parts.front = whole(N);
+    }
+    const rim = parts.back ? parts.back.mid + 2 * Math.round(parts.back.nd * .75) + 2 * t : 0;
+    const pick = even(rim + (N.mid - gap) + 2 * Math.round(N.nd * .75)), edge = Math.round((K.K - 1) * .75);
+    if (!open && pick / s < 40) warn.push(`Горловина по кругу всего ${Math.round(pick / s)} см, взрослая голова может не пройти. Сделайте её шире или глубже`);
+    return { s, q, W, H, T, rib, NK, B, t, sd, ah, A, arm, sh, c0, c1, L, under, st, err, warn, pick, rim, edge, gap, raglan, open, vee, neck: N, m, parts };
   }
 
   const pl = (n, a = 'петлю', b = 'петли', c = 'петель') => { const m = n % 100, k = n % 10; return m > 10 && m < 15 ? c : k === 1 ? a : k > 1 && k < 5 ? b : c; };
   // how: 'knit' спицы, 'hook' крючок столбиками без накида
   function say(d, how) {
-    const [t, n, w, v] = d, hook = how === 'hook';
-    if (t === 'inc') return hook ? 'прибавить по 1 столбику с обеих сторон' : 'прибавить по 1 петле с обеих сторон';
-    if (t === 'dec') return hook ? 'убавить по 1 столбику с обеих сторон' : 'убавить по 1 петле с обеих сторон';
-    if (t === 'mark') return 'отметить края маркерами: отсюда пришивается рукав';
-    if (t === 'split') return `провязать ${w}, ${hook ? 'пропустить' : 'закрыть'} ${n} средних, провязать ${v}; дальше стороны вязать отдельно`;
-    if (t === 'neck') return `убавить по 1 ${hook ? 'столбику' : 'петле'} у горловины на каждой стороне`;
+    const [t, n, w, v] = d, hook = how === 'hook', one = hook ? 'столбику' : 'петле', it = hook ? 'столбик' : 'петлю';
+    if (t === 'inc') return `прибавить по 1 ${one} с обеих сторон`;
+    if (t === 'dec') return `убавить по 1 ${one} с обеих сторон`;
+    if (t === 'rag') return `реглан: убавить по 1 ${one} с обеих сторон`;
+    if (t === 'inc1') return `прибавить 1 ${it} у бока`;
+    if (t === 'dec1') return `убавить 1 ${it} у бока`;
+    if (t === 'rag1') return `реглан: убавить 1 ${it} у бока`;
+    if (t === 'neck1') return `убавить 1 ${it} у выреза`;
+    if (t === 'mark') return w === 'v' ? 'отметить край маркером: начинается вырез' : 'отметить края маркерами: отсюда пришивается рукав';
+    if (t === 'split') return `провязать ${w}, ${hook ? 'пропустить' : 'закрыть'} ${n} ${pl(n, 'среднюю', 'средних', 'средних')}, провязать ${v}; дальше стороны вязать отдельно`;
+    if (t === 'neck') return `убавить по 1 ${one} у горловины на каждой стороне`;
     const what = hook ? `пройти ${n} ${pl(n, 'соединительный столбик', 'соединительных столбика', 'соединительных столбиков')}` : `закрыть ${n} ${pl(n)}`;
-    return (v ? (w === 'right' ? 'правая сторона схемы: ' : 'левая сторона схемы: ') : '') + what + ' в начале ряда';
+    return (v ? (w === 'right' ? 'правая сторона схемы: ' : 'левая сторона схемы: ') : '') + what + ' в начале ряда' + (w === 'neck' ? ', у выреза' : '');
   }
   function rowText(P, i, how) {
     const r = P.rows[i], hook = how === 'hook';
@@ -87,32 +152,41 @@
     return r.d.length ? r.d.map(d => say(d, how)).join('; ') + (r.d.some(d => d[0] === 'split') ? '' : '; ' + base) : base;
   }
 
-  // Независимая проверка: петли ряда = петли прошлого + записанные действия, края не прыгают
+  // Независимая проверка: петли ряда = петли прошлого + записанные действия, края не прыгают, детали сшиваются
+  const CHANGE = { inc: 2, dec: -2, rag: -2, neck: -2, inc1: 1, dec1: -1, rag1: -1, neck1: -1, mark: 0 };
   function check(c) {
     const bad = [];
-    for (const id of ['front', 'back', 'sleeve']) {
-      const P = c.parts[id];
+    for (const [id, P] of Object.entries(c.parts)) {
       let n = P.cast;
       P.rows.forEach((r, i) => {
-        for (const [t, k] of r.d) n += t === 'inc' ? 2 : t === 'dec' ? -2 : t === 'neck' ? -2 : t === 'mark' ? 0 : -k;
+        for (const [t, k] of r.d) n += t in CHANGE ? CHANGE[t] : -k;
         if (sum(r) !== n) bad.push([id, i + 1, sum(r), n]);
-        if (r.seg.some(([a, b]) => b - a < 1 || a < 0 || b > P.W)) bad.push([id, i + 1, 'край']);
+        if (r.seg.some(([a, b]) => b - a < 1 || a < 0 || b > P.W || a % 1 || b % 1)) bad.push([id, i + 1, 'край']);
         const p = P.rows[i - 1];
         if (p && !r.d.length && JSON.stringify(p.seg) !== JSON.stringify(r.seg)) bad.push([id, i + 1, 'край без действия']);
+        // закрывать можно только в начале ряда: лицевой идёт справа налево, изнаночный слева направо
+        if (p && p.seg.length === r.seg.length) r.seg.forEach(([a, b], j) => { const [x, y] = p.seg[j]; if (a - x > 2 && i % 2 === 0 || y - b > 2 && i % 2) bad.push([id, i + 1, 'закрыто в конце ряда']); });
       });
       const end = P.rows.at(-1);
-      if (id === 'sleeve' ? sum(end) !== P.last : end.seg.some(([a, b]) => b - a !== P.last)) bad.push([id, 'конец', JSON.stringify(end.seg), P.last]);
+      if (end.seg.some(([a, b]) => b - a !== P.last)) bad.push([id, 'конец', JSON.stringify(end.seg), P.last]);
     }
-    const f = c.parts.front, b = c.parts.back;
-    if (f.mid + 2 * f.dec !== b.mid + 2 * b.dec) bad.push(['горловина', f.mid + 2 * f.dec, b.mid + 2 * b.dec]);
+    const { back: b, front: f, left, right, sleeve } = c.parts, len = P => P.rows.length;
+    if (len(b) !== len(f || left) || left && len(left) !== len(right)) bad.push(['длина переда и спинки']);
+    if (left && (left.cast + right.cast + c.gap !== b.cast || left.cast !== right.cast)) bad.push(['полочки с планкой не равны спинке']);
+    const open = c.neck.mid + 2 * c.neck.dec;
+    if (c.raglan ? open + 2 !== b.last : open !== b.mid + 2 * b.dec) bad.push(['горловина', open]);
+    if (c.raglan) { // шов реглана: рядов поровну, подрезы равны
+      const first = P => P.rows.findIndex(r => r.d.some(d => d[0] === 'off')), k = first(b), z = first(sleeve);
+      if (len(b) - k !== len(sleeve) - z || b.rows[k].d.find(d => d[0] === 'off')[1] !== sleeve.rows[z].d.find(d => d[0] === 'off')[1]) bad.push(['шов реглана']);
+    }
     return bad;
   }
 
   // Размеры, которые получатся, если связать по схеме (петли и ряды обратно в сантиметры)
   function back(c) {
-    const { s, q } = c, f = c.parts.front, b = c.parts.back;
-    return { length: c.T / q, chest: c.W / s, hem: c.H / s, shoulders: (c.W - 2 * c.arm) / s, neck: c.NK / s, neck_depth: f.nd / q, neck_back: b.nd / q,
-      slope: c.sd / q, armhole: c.ah / q, sleeve: c.L / q, cuff: c.c0 / s / 2 };
+    const { s, q, m } = c, N = c.neck, sh = c.raglan ? m.shoulders : (c.W - 2 * c.arm) / s, slope = c.raglan ? m.slope : c.sd / q;
+    return { length: c.T / q, chest: c.W / s, hem: c.H / s, shoulders: sh, neck: c.NK / s, neck_depth: N.nd / q, neck_back: c.raglan ? 0 : c.parts.back.nd / q,
+      slope, armhole: c.ah / q - (c.raglan ? slope : 0), sleeve: c.L / q - (c.raglan ? Math.hypot((sh - c.NK / s) / 2, slope) : 0), cuff: c.c0 / s / 2, upper: c.c1 / s / 2 };
   }
   const api = { calc, check, back, rowText, sum, pl };
   if (typeof module !== 'undefined') module.exports = api; else root.Pattern = api;

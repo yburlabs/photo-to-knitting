@@ -124,7 +124,11 @@ def measures(r):
     # Где на самом деле идёт шов рукава, по силуэту не видно.
     sh = min(P["shoulder"], P["chest"])
     slope = P["slope"] * (sh - P["neck"]) / max(1e-6, P["shoulder"] - P["neck"])
+    # ширина рукава под мышкой: от подмышки поперёк рукава
+    arm = np.mean([abs((P["chest"] - P["shoulder"]) * np.cos(P["a1" + g]) - (P["armpit"] - P["slope"]) * np.sin(P["a1" + g])) for g in "lr"])
+    hole = P["armpit"] - slope
     extra = np.hypot(P["shoulder"] - sh, P["slope"] - slope)
     return dict(length=P["length"], chest=2 * P["chest"], hem=2 * P["hem"], shoulders=2 * sh, neck=2 * P["neck"],
-                neck_depth=max(r["depth"], P["neck_back"]), neck_back=P["neck_back"], slope=slope, armhole=P["armpit"] - slope,
+                neck_depth=max(r["depth"], P["neck_back"]), neck_back=P["neck_back"], slope=slope, armhole=hole,
+                upper=float(np.clip(max(arm, P["elbow"]), 0.6 * hole, hole)),
                 sleeve=P["sleeve"] + extra, cuff=P["cuff"], collar=P["collar"])
