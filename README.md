@@ -50,11 +50,12 @@ No language model is involved.
 
 ## How well it works
 
-- Outline without any help: right on 39 of 42 photos. With a frame drawn by hand: 54 of 54 tries on 18 garments, frames up to a quarter too loose.
-- Drawn sweaters with known sizes: median error 0.6% for length, 1.4% for chest, 1.0% for sleeve (`tests/test_fit.py`, 16 sweaters).
+- Outline without any help: right on 41 of 42 photos. With a frame drawn by hand: 54 of 54 tries on 18 garments, frames up to a quarter too loose.
+- A4 sheet: on 23 real photos with a sheet drawn in and a floor grid as the truth, the median error is 1.8% for length and 0.7% for width, the worst 5%. The camera focal length was unknown there; photos that record it should do better.
+- Drawn sweaters with known sizes: median error 0.3% for length, 1.7% for chest, 0.8% for sleeve (`tests/test_fit.py`, 16 sweaters).
 - 23 real sweaters, front and back views: the shape is right on all 23 fronts and 21 of 23 backs. It fails when sleeves are pressed against the body or the frame cuts the garment.
-- The same garment measured from the front and from the back differs by 3% in length, 4% in sleeve, 5% in chest, 13% in armhole and cuff. Check armhole and cuff with a tape.
-- Stitch counts: 160,000 random size sets over 16 cuts. Every pattern it produced adds up; sizes that cannot be knitted are refused with a reason.
+- The same garment measured from the front and from the back differs by 2% in length, 3% in sleeve, 6% in chest, 13% in armhole and cuff. Check armhole and cuff with a tape.
+- Stitch counts: 170,000 random size sets over 17 cuts. Every pattern it produced adds up; sizes that cannot be knitted are refused with a reason.
 
 Nobody has knitted from these patterns yet. Start with a swatch.
 
