@@ -21,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps
 from pydantic import BaseModel
 
+import sheet
 from fit import fit, measures
 from shape import flatten, from_short, front_neck, outline
 
@@ -98,16 +99,20 @@ def webp(rgba):
     return "data:image/webp;base64," + base64.b64encode(b.getvalue()).decode()
 
 
+def touches(mask):
+    """С каких сторон вещь упирается в край кадра."""
+    b = max(3, round(min(mask.shape) * 0.006))
+    edges = dict(top=mask[:b], bottom=mask[-b:], left=mask[:, :b], right=mask[:, -b:])
+    return [k for k, v in edges.items() if v.any()]
+
+
 def analyse(rgb, mask, bare=False):
     """Мерки в пикселях и всё, что нужно, чтобы наложить выкройку обратно."""
     r = fit(mask, *models().points(rgb, mask), bare)
-    h, w = mask.shape
-    b = max(3, round(min(h, w) * 0.006))
-    edges = dict(top=mask[:b].any(), bottom=mask[-b:].any(), left=mask[:, :b].any(), right=mask[:, -b:].any())
     med = np.median(rgb[mask], axis=0).astype(int).tolist()
     px = measures(r)
-    tex, ext = flatten(rgb, mask, r["P"], px["upper"] * 1.15)
-    return dict(P=r["P"], iou=r["iou"], kind=r["kind"], px=px, tex=[webp(t) for t in tex], ext=ext, cropped=[k for k, v in edges.items() if v], color=med)
+    tex, ext = flatten(rgb, mask, r["P"], max(px["upper"], px["puff"]) * 1.15)
+    return dict(P=r["P"], iou=r["iou"], kind=r["kind"], px=px, tex=[webp(t) for t in tex], ext=ext, color=med)
 
 
 def redraw(P, px, raglan=False):
@@ -120,7 +125,8 @@ def redraw(P, px, raglan=False):
     shift = float(np.hypot(edge - px["shoulders"] / 2, slope - px["slope"]))
     Q.update(neck=px["neck"] / 2, neck_back=px["neck_back"], shoulder=edge, slope=slope, chest=px["chest"] / 2,
              armpit=px["armhole"] + px["slope"], hem=px["hem"] / 2, length=px["length"], sleeve=max(0.0, px["sleeve"] - shift), cuff=px["cuff"],
-             elbow=(px["upper"] + px["cuff"]) / 2)
+             elbow=(px["upper"] + max(px["cuff"], px.get("puff", 0))) / 2)
+    Q["puff"] = max(0.0, px.get("puff", 0) - Q["elbow"] * 0.3 - Q["cuff"] * 0.7) if px.get("puff", 0) > px["cuff"] * 1.15 else 0.0
     return Q, inner if edge > inner[0] + 1 else None
 
 
@@ -173,9 +179,12 @@ def fills(m, box):
     c = max(cv2.findContours(m.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0], key=cv2.contourArea)
     hull = cv2.convexHull(c)
     solid = cv2.contourArea(c) / max(1, cv2.contourArea(hull))
+    mid = cv2.moments(hull)
+    mid = int(mid["m10"] / max(1, mid["m00"])), int(mid["m01"] / max(1, mid["m00"]))
+    filled = 1.0 if m[max(0, mid[1] - 5):mid[1] + 6, max(0, mid[0] - 5):mid[0] + 6].any() else 0.3  # фон вокруг вещи: в середине пусто
     # фон в клетку или вокруг вещи: край изрезан, внутри дыры
     smooth = min(1, cv2.arcLength(hull, True) / cv2.arcLength(c, True) / 0.6) * min(1, m.sum() / max(1, cv2.contourArea(c)))
-    return float(cover * solid * smooth**2 * m[y0:y1 + 1, x0:x1 + 1].sum() / m.sum())
+    return float(filled * cover * solid * smooth**2 * m[y0:y1 + 1, x0:x1 + 1].sum() / m.sum())
 
 
 def sam(p, taps=(), box=None):
@@ -217,12 +226,15 @@ def photo(file: UploadFile = File(...)):
     except Exception:
         raise HTTPException(400, "Не могу прочитать фото. Сохраните его как JPEG или PNG")
     img.thumbnail((1600, 1600))
-    with_code = dict(rgb=np.array(img), sam=models().sam.prepare_image(img), mask=None)
+    return dict(id=keep(img), w=img.width, h=img.height)
+
+
+def keep(img, cropped=()):
     key = uuid.uuid4().hex
-    photos[key] = with_code
+    photos[key] = dict(rgb=np.array(img), sam=models().sam.prepare_image(img), mask=None, cropped=cropped)
     while len(photos) > 3:
         photos.popitem(last=False)
-    return dict(id=key, w=img.width, h=img.height)
+    return key
 
 
 def find(key):
@@ -257,12 +269,48 @@ def cut(c: Cut):
     return dict(contour=edge.tolist(), box=box)
 
 
+class Sheet(BaseModel):
+    id: str
+    x: float
+    y: float
+    focal: float | None = None  # фокус в долях диагонали кадра, если камера его записала
+
+
+@app.post("/api/sheet")
+def by_sheet(c: Sheet):
+    """Лист А4 на фото: выравнивает снимок как вид сверху и отдаёт масштаб."""
+    p = find(c.id)
+    if p["mask"] is None:
+        raise HTTPException(400, "Сначала обведите вещь")
+    h, w = p["rgb"].shape[:2]
+    m = sam(p, [(c.x, c.y, 1)])
+    q = None if m is None or (m & p["mask"]).any() else sheet.corners(m)
+    if q is None:
+        raise HTTPException(422, "Лист не разглядеть. Он должен лежать целиком в кадре, ровно и не касаться вещи")
+    found = sheet.plane(q, (w, h), c.focal and c.focal * float(np.hypot(w, h)))
+    if found is None or found[1] > 8:
+        raise HTTPException(422, "Это не похоже на лист А4. Нажмите на его середину")
+    H, _, tilt = found
+    ys, xs = np.where(p["mask"])
+    pad = 0.06 * max(w, h)
+    lo, hi = np.minimum(q.min(0), [xs.min(), ys.min()]) - pad, np.maximum(q.max(0), [xs.max(), ys.max()]) + pad
+    box = (max(0, lo[0]), max(0, lo[1]), min(w - 1, hi[0]), min(h - 1, hi[1]))
+    A, size, scale = sheet.rectify(H, (w, h), box)
+    flat = cv2.warpPerspective(p["rgb"], A, size, borderValue=(128, 128, 128))
+    ys, xs = np.where(cv2.warpPerspective(p["mask"].astype(np.uint8), A, size) > 0)
+    img = Image.fromarray(flat)
+    b = io.BytesIO()
+    img.save(b, "JPEG", quality=90)
+    return dict(id=keep(img, touches(p["mask"])), url="data:image/jpeg;base64," + base64.b64encode(b.getvalue()).decode(), w=size[0], h=size[1],
+                cm=scale, tilt=tilt, box=[int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())])
+
+
 @app.post("/api/fit/{key}")
 def measure(key: str, bare: bool = False):
     p = find(key)
     if p["mask"] is None:
         raise HTTPException(400, "Сначала нажмите на вещь")
-    return analyse(p["rgb"], p["mask"], bare)
+    return dict(analyse(p["rgb"], p["mask"], bare), cropped=sorted(set(touches(p["mask"])) | set(p["cropped"])))
 
 
 @app.post("/api/outline")

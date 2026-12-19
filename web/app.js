@@ -1,11 +1,11 @@
 const $ = i => document.getElementById(i), { calc, check, back, rowText, sum, pl, grade } = Pattern;
-const DIMS = { length: ['Длина', 25, 110], chest: ['Ширина под мышками', 20, 95], hem: ['Ширина низа', 20, 110], shoulders: ['Плечи, от края до края', 18, 95], neck: ['Ширина горловины', 8, 40], neck_depth: ['Горловина спереди, глубина', 1, 60], neck_back: ['Горловина сзади, глубина', 0, 8], slope: ['Скос плеча', 0, 12], armhole: ['Глубина проймы', 8, 45], sleeve: ['Рукав', 4, 80], upper: ['Ширина рукава вверху', 6, 45], cuff: ['Ширина манжеты', 5, 30], rib: ['Высота резинки', 0.5, 15], collar: ['Высота ворота', 1, 30], band: ['Ширина планки', 1, 10] };
-const SHAPES = { cut: 'drop', front: 'solid', neckline: 'round', motif: 'none', colors: '2', gram: '', target: '' }, KEY = 'vyaz-3';
+const DIMS = { length: ['Длина', 25, 110], chest: ['Ширина под мышками', 20, 95], hem: ['Ширина низа', 20, 110], shoulders: ['Плечи, от края до края', 18, 95], neck: ['Ширина горловины', 8, 40], neck_depth: ['Горловина спереди, глубина', 1, 60], neck_back: ['Горловина сзади, глубина', 0, 8], slope: ['Скос плеча', 0, 12], armhole: ['Глубина проймы', 8, 45], sleeve: ['Рукав', 4, 80], upper: ['Ширина рукава вверху', 6, 45], cuff: ['Ширина манжеты', 4, 30], puff: ['Ширина рукава над манжетой', 4, 50], rib: ['Высота резинки', 0.5, 15], collar: ['Высота ворота', 1, 30], band: ['Ширина планки', 1, 10] };
+const SHAPES = { cut: 'drop', front: 'solid', neckline: 'round', motif: 'none', colors: '2', gram: '', target: '' }, KEY = 'vyaz-4';
 const FRONTS = { front: 'Перед', left: 'Левая полочка', right: 'Правая полочка' };
-const list = () => [...Object.keys(FRONTS).filter(k => K.parts[k]).map(k => [k, FRONTS[k]]), ['back', 'Спинка'], ...(K.parts.sleeve ? [['s1', 'Рукав 1'], ['s2', 'Рукав 2']] : [])];
+const list = () => [...Object.keys(FRONTS).filter(k => K.parts[k]).map(k => [k, FRONTS[k]]), ['back', 'Спинка'], ...(K.parts.sleeve ? [['s1', 'Рукав 1'], ['s2', 'Рукав 2']] : []), ...(K.yoke ? [['yoke', 'Кокетка']] : [])];
 // мерка нужна только некоторым кроям
-const used = k => S.cut === 'none' && ['sleeve', 'cuff', 'upper'].includes(k) ? false : k === 'upper' ? S.cut !== 'drop' : k === 'band' ? S.front === 'open' : k === 'collar' ? !(S.front === 'open' && S.neckline === 'v') : true;
-const fresh = () => ({ img: null, taps: [], box: null, contour: null, fit: null, what: 'length', real: '', gs: 20, gr: 28, how: 'knit', ...SHAPES, own: {}, p: 'front', done: {} });
+const used = k => S.cut === 'none' && ['sleeve', 'cuff', 'puff', 'upper'].includes(k) ? false : k === 'upper' ? S.cut !== 'drop' : k === 'band' ? S.front === 'open' : k === 'collar' ? !(S.front === 'open' && S.neckline === 'v') : true;
+const fresh = () => ({ img: null, taps: [], box: null, cm: 0, focal: 0, contour: null, fit: null, what: 'length', real: '', gs: 20, gr: 28, how: 'knit', ...SHAPES, own: {}, p: 'front', done: {} });
 let S = fresh(), K = null, Z = null, tex = null, pid = null, sign = 1, busy = false, zoom = 0, turnNo = 0;
 try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.img) S = { ...S, ...o }; } catch { }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } }
@@ -27,6 +27,21 @@ async function toJpeg(src, quarter = 0) { // ужать и повернуть е
   const x = c.getContext('2d'); x.translate(c.width / 2, c.height / 2); x.rotate(quarter * Math.PI / 2); x.drawImage(b, -w / 2, -h / 2, w, h);
   return { url: c.toDataURL('image/jpeg', .9), w: c.width, h: c.height };
 }
+// фокусное расстояние из снимка (EXIF, в пересчёте на плёнку 35 мм), в долях диагонали кадра; 0, если его нет
+async function focalOf(file) {
+  try {
+    const v = new DataView(await file.slice(0, 262144).arrayBuffer()); if (v.getUint16(0) !== 0xFFD8) return 0;
+    for (let p = 2; p < v.byteLength - 10;) {
+      const mark = v.getUint16(p), len = v.getUint16(p + 2); if (mark >> 8 !== 0xFF) return 0;
+      if (mark === 0xFFE1 && v.getUint32(p + 4) === 0x45786966) {
+        const t = p + 10, le = v.getUint16(t) === 0x4949, u2 = o => v.getUint16(t + o, le), u4 = o => v.getUint32(t + o, le);
+        const find = (dir, tag) => { for (let i = 0, n = u2(dir); i < n; i++) { const o = dir + 2 + 12 * i; if (u2(o) === tag) return o; } return 0; };
+        const sub = find(u4(4), 0x8769), f = sub && find(u4(sub + 8), 0xA405), mm = f ? u2(f + 8) : 0; return mm >= 10 && mm <= 200 ? mm / 43.27 : 0;
+      }
+      p += 2 + len;
+    }
+  } catch { } return 0;
+}
 async function upload() {
   const f = new FormData(); f.append('file', await (await fetch(S.img.url)).blob(), 'photo.jpg');
   pid = (await api('photo', { method: 'POST', body: f })).id;
@@ -39,7 +54,7 @@ const lock = () => { for (const i of ['undo', 'turn', 'other']) $(i).disabled = 
   for (const i of ['more', 'less', 'redo']) $(i).hidden = !S.contour; $('stage').classList.toggle('free', !S.contour); };
 async function take(src, quarter) {
   let im; try { im = await toJpeg(src, quarter); } catch { $('work').hidden ? alertDrop() : say('Не могу прочитать фото. Сохраните его как JPEG или PNG', true); return; }
-  const keep = { what: S.what, gs: S.gs, gr: S.gr, how: S.how, gram: S.gram };
+  const focal = quarter ? S.focal : await focalOf(src), keep = { focal, what: S.what, gs: S.gs, gr: S.gr, how: S.how, gram: S.gram };
   S = { ...fresh(), ...keep, real: quarter ? S.real : '', img: im }; pid = null; K = tex = null; show(); refresh();
   await work('Готовлю фото, это 5–20 секунд…', async () => { await upload(); });
   cut();
@@ -54,7 +69,8 @@ async function cut() {
     S.fit = await api('fit/' + pid + (S.cut === 'none' ? '?bare=1' : ''), { method: 'POST' });
     const side = { top: 'сверху', bottom: 'снизу', left: 'слева', right: 'справа' }, c = S.fit.cropped;
     if (c.length) say(`Вещь обрезана краем кадра ${c.map(x => side[x]).join(', ')}: мерки там неверные`, true);
-    else if (S.fit.iou < .92) say('Форма сложная, выкройка села неточно. Впишите размер и сравните пунктир с вещью, потом поправьте мерки', true);
+    else if (S.fit.iou < .92) say('Форма сложная, выкройка села неточно. Сравните пунктир с вещью, потом поправьте мерки', true);
+    else if (S.cm) say('Контур и размеры готовы');
     else say('Контур готов. Если обведено не то, нажмите «Обвести рамкой». Если всё верно, впишите размер');
   });
   refresh();
@@ -64,11 +80,11 @@ let drag = null;
 const at = e => { const b = $('img').getBoundingClientRect(), q = S.img.w / b.width, lim = (v, m) => Math.round(Math.max(0, Math.min(m - 1, v))); return [lim((e.clientX - b.left) * q, S.img.w), lim((e.clientY - b.top) * q, S.img.h)]; };
 const frame = ([a, b], [c, d]) => [Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)], small = ([a, b, c, d]) => Math.max(c - a, d - b) < S.img.w * .04;
 $('stage').onpointerdown = e => { if (!busy && S.img && e.isPrimary) { drag = [at(e), at(e)]; try { $('stage').setPointerCapture(e.pointerId); } catch { } } };
-$('stage').onpointermove = e => { if (drag) { drag[1] = at(e); const f = frame(...drag); rubber(sign !== 2 && !S.contour && !small(f) ? f : null); } };
+$('stage').onpointermove = e => { if (drag) { drag[1] = at(e); const f = frame(...drag); rubber(sign < 2 && !S.contour && !small(f) ? f : null); } };
 $('stage').onpointercancel = () => { drag = null; rubber(null); };
 $('stage').onpointerup = () => {
   if (!drag) return; const f = frame(...drag), p = drag[0]; drag = null; rubber(null); if (busy) return;
-  if (sign === 2) return lowest(...p);
+  if (sign === 2) return lowest(...p); if (sign === 3) return bySheet(...p);
   if (!S.contour && !small(f)) { S.box = f; S.taps = []; return cut(); }
   S.taps.push([...p, sign]); cut();
 };
@@ -79,7 +95,20 @@ function lowest(x, y) {
   if (cmDeep < 1) return say('Низ выреза должен быть ниже плеч', true);
   S.own.neck_depth = Math.round(cmDeep * 2) / 2; refresh(); say(`Глубина выреза: ${cm(S.own.neck_depth)} см`);
 }
-const mode = v => { sign = v; $('low').setAttribute('aria-pressed', v === 2); $('more').setAttribute('aria-pressed', v === 1); $('less').setAttribute('aria-pressed', v === 0); };
+// лист А4: сервер выравнивает фото и возвращает масштаб
+async function bySheet(x, y) {
+  mode(1);
+  await work('Ищу лист и выравниваю фото, это 5–20 секунд…', async () => {
+    const go = () => api('sheet', post({ id: pid, x, y, focal: S.focal || null }));
+    let r; try { if (!pid) await again(); r = await go(); } catch (e) { if (e.code !== 404) throw e; await again(); r = await go(); }
+    pid = r.id; S.img = { url: r.url, w: r.w, h: r.h }; S.cm = r.cm; S.box = r.box; S.taps = []; S.own = {}; S.contour = S.fit = tex = null; $('img').src = r.url;
+  });
+  if (S.cm && !S.fit) await cut();
+}
+const again = async () => { await upload(); await api('cut', post({ id: pid, taps: S.taps, box: S.box })); };
+$('sheet').onclick = () => { mode(3); say('Нажмите на середину листа А4'); $('stage').scrollIntoView({ block: 'nearest' }); };
+$('byhand').onclick = () => { S.cm = 0; refresh(); $('real').focus(); };
+const mode = v => { sign = v; $('sheet').setAttribute('aria-pressed', v === 3); $('low').setAttribute('aria-pressed', v === 2); $('more').setAttribute('aria-pressed', v === 1); $('less').setAttribute('aria-pressed', v === 0); };
 $('more').onclick = () => mode(1); $('less').onclick = () => mode(0);
 $('low').onclick = () => { mode(2); say('Нажмите на самую нижнюю точку выреза'); };
 $('undo').onclick = () => { if (!S.taps.pop()) S.box = null; cut(); };
@@ -97,13 +126,13 @@ async function overlay() {
   o.innerHTML = s + dots; $('legend').hidden = !(S.contour && K && S.fit); $('legend').lastElementChild.lastChild.textContent = S.target ? 'выкройка по схеме, другой размер' : 'выкройка по схеме';
   if (!S.fit || !K) return;
   const q = cmPx(), b = back(K), px = Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v * q]));
-  try { const d = await api('outline', post({ P: S.fit.P, px, raglan: K.raglan, vee: K.vee })); if (no !== turnNo) return;
+  try { const d = await api('outline', post({ P: S.fit.P, px, raglan: K.raglan || K.yoke, vee: K.vee })); if (no !== turnNo) return;
     o.innerHTML = s + [...d.parts.map(p => line(p)), line(d.neck, false)].map(p => `<path d="${p}" fill="none" stroke="#1769ff" stroke-width="${r * .4}" stroke-dasharray="${r * 1.4} ${r * .7}"/>`).join('') + dots;
   } catch { }
 }
 
 // ---------- мерки и расчёт ----------
-const cmPx = () => S.fit.px[S.what] / +S.real; // пикселей в сантиметре
+const cmPx = () => S.cm || S.fit.px[S.what] / +S.real; // пикселей в сантиметре
 function fromPhoto() {
   const q = cmPx(), m = {}; for (const k in DIMS) if (k !== 'rib' && k !== 'band') m[k] = S.fit.px[k] / q;
   m.rib = Math.min(6, m.length * .08); m.band = 3; m.collar = Math.max(m.collar, 2.5); m.neck_back = Math.min(m.neck_back, 4); m.neck_depth = Math.max(m.neck_depth, m.neck_back);
@@ -111,14 +140,15 @@ function fromPhoto() {
   if (S.neckline === 'v') m.neck_depth = Math.max(m.neck_depth, m.neck * .95);
   // втачной рукав сидит на плече: по силуэту шов не виден, берём обычную долю ширины, размах вещи сохраняем
   if ((S.cut === 'setin' || S.cut === 'none') && m.shoulders > m.chest * .86) { m.sleeve += (m.shoulders - m.chest * .8) / 2; m.shoulders = m.chest * .8; }
-  for (const k in m) m[k] = Math.round(m[k] * 2) / 2; m[S.what] = +S.real;
+  for (const k in m) m[k] = Math.round(m[k] * 2) / 2; if (!S.cm) m[S.what] = +S.real;
   if (S.target !== '' && +S.target >= 20 && +S.target <= 95) { const g = grade(m, +S.target); for (const k in g) m[k] = Math.round(g[k] * 2) / 2; }
   return m;
 }
 const num = v => String(v).trim() !== '' && Number.isFinite(+v);
 function refresh() {
-  $('right').hidden = !S.fit; const ok = S.fit && num(S.real) && +S.real >= 10 && +S.real <= 150;
+  $('right').hidden = !S.fit; const ok = S.fit && (S.cm || num(S.real) && +S.real >= 10 && +S.real <= 150);
   const errs = [], warns = []; K = null;
+  $('sheeted').hidden = !S.cm; $('hand').hidden = !!S.cm;
   if (S.fit && num(S.real) && !ok) errs.push('Проверьте длину: от 10 до 150 см');
   const base = ok ? fromPhoto() : null, m = { ...base, ...S.own };
   document.querySelector('details').hidden = !ok;
@@ -153,23 +183,23 @@ async function loadTex() { // картинки деталей, уже развё
 }
 function colorize() {
   if (S.motif === 'none') return null; if (!tex) { loadTex(); return null; }
-  const { s, q } = K, F = S.fit.P, parts = {}, seam = K.raglan ? 0 : Math.hypot((K.W / 2 - K.arm - K.NK / 2) / s, K.sd / q), k = cmPx();
+  const { s, q } = K, F = S.fit.P, parts = {}, seam = K.raglan || K.yoke ? 0 : Math.hypot((K.W / 2 - K.arm - K.NK / 2) / s, K.sd / q), k = cmPx();
   const look = (im, u, v) => { // среднее по клетке 3 × 3 вокруг точки, доли ширины и высоты картинки
     let n = 0, a = [0, 0, 0]; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const x = Math.round(u * im.width - .5) + i, y = Math.round(v * im.height - .5) + j, p = 4 * (y * im.width + x); if (x >= 0 && y >= 0 && x < im.width && y < im.height && im.data[p + 3] > 200) { n++; for (let z = 0; z < 3; z++) a[z] += im.data[p + z]; } }
     return n > 3 ? a.map(v => v / n) : null;
   };
-  const grid = (P, f) => P.rows.map((r, i) => Array.from({ length: P.W }, (_, x) => r.seg.some(([a, b]) => x >= a && x < b) ? f((x + .5 - P.mid0) / s, (P.rows.length - i - .5) / q) : null));
+  const grid = (P, f, all) => P.rows.map((r, i) => Array.from({ length: P.W }, (_, x) => r.seg.some(([a, b]) => x >= a && x < b) ? f((x + .5 - P.mid0) / s, (all - i - .5) / q) : null));
   const half = Math.max(F.chest, F.hem), chest = K.W / s, body = (u, v) => look(tex[0], .5 + u / chest * F.chest / half, v / (K.T / q));
-  for (const n of ['front', 'left', 'right']) if (K.parts[n]) parts[n] = grid(K.parts[n], body);
+  for (const n of ['front', 'left', 'right']) if (K.parts[n]) parts[n] = grid(K.parts[n], body, K.T);
   if (S.motif === 'stripes') { // полосы берём с переда: спинка такая же, рукав совпадает с корпусом у подмышки
     const main = parts.front || parts.left, z = Color.paint({ main }, 'stripes', +S.colors); if (!z) return null;
     const at = Color.extend(z.cells.main.map(r => r[0])), to = K.up ? K.under : K.L, fill = (P, f) => P.rows.map((_, i) => Array(P.W).fill(f(i)));
-    const cells = { back: fill(K.parts.back, at) }; if (K.parts.sleeve) cells.s1 = cells.s2 = fill(K.parts.sleeve, i => at(K.A - 1 + i - to));
+    const cells = { back: fill(K.parts.back, at) }; if (K.parts.yoke) cells.yoke = fill(K.parts.yoke, i => at(K.A + 1 + i)); if (K.parts.sleeve) cells.s1 = cells.s2 = fill(K.parts.sleeve, i => at(K.A - 1 + i - to));
     for (const n of ['front', 'left', 'right']) if (K.parts[n]) cells[n] = fill(K.parts[n], at);
     return { colors: z.colors, cells };
   }
-  const wide = S.fit.px.upper * 1.15, grow = chest / (S.fit.px.chest / k);
-  if (K.parts.sleeve) for (const n of [1, 2]) parts['s' + n] = grid(K.parts.sleeve, (u, v) => look(tex[n], Math.abs(u) / grow * k / wide, (seam + v) / (seam + K.L / q)));
+  const wide = Math.max(S.fit.px.upper, S.fit.px.puff) * 1.15, grow = chest / (S.fit.px.chest / k);
+  if (K.parts.sleeve) for (const n of [1, 2]) parts['s' + n] = grid(K.parts.sleeve, (u, v) => look(tex[n], Math.abs(u) / grow * k / wide, (seam + v) / (seam + K.L / q)), K.L);
   const z = Color.paint(parts, S.motif, +S.colors); // резинка снизу одного цвета: там на фото только тени подворота
   if (z) for (const [n, rows] of Object.entries(z.cells)) { const P = part(n), k = P.rows.filter(r => r.rib).length, c = {}; rows.slice(0, k).flat().forEach(v => { c[v] = (c[v] || 0) + 1; }); const main = +Object.entries(c).sort((a, b) => b[1] - a[1])[0][0]; for (let i = 0; i < k; i++) rows[i].fill(main); }
   return z;
@@ -195,7 +225,7 @@ function wool() {
 // ---------- выкройка ----------
 const cm = v => String(Math.round(v * 2) / 2).replace('.', ',');
 function pieces() {
-  const { s, q } = K, mx = Math.max(K.T / q, K.bare ? 0 : K.L / q), wide = Math.max(K.W, K.H) / s, k = Math.min(210 / mx, 200 / wide);
+  const { s, q } = K, mx = Math.max(...['front', 'left', 'back', 'sleeve'].map(n => K.parts[n] ? K.parts[n].rows.length / q : 0)), wide = Math.max(K.W, K.H) / s, k = Math.min(210 / mx, 200 / wide);
   const mk = (title, P, extra) => {
     const w = P.W / s * k, h = P.rows.length / q * k, x0 = 160 - w / 2, y = r => 34 + h - r / q * k, X = a => x0 + a / s * k, L = [], R = [], A = [], B = [];
     P.rows.forEach((r, i) => { const a = r.seg[0], z = r.seg.at(-1); L.push([X(a[0]), y(i)], [X(a[0]), y(i + 1)]); R.push([X(z[1]), y(i)], [X(z[1]), y(i + 1)]); if (r.seg.length > 1) { A.push([X(a[1]), y(i)], [X(a[1]), y(i + 1)]); B.push([X(z[0]), y(i)], [X(z[0]), y(i + 1)]); } });
@@ -204,12 +234,13 @@ function pieces() {
   };
   const h = (a, b, y, t, dy) => `<path d="M${a} ${y}H${b}" stroke="var(--soft)"/><text x="${(a + b) / 2}" y="${y + dy}" text-anchor="middle">${t}</text>`;
   const v = (x, a, b, t, side) => `<path d="M${x} ${a}V${b}" stroke="var(--soft)"/><text x="${x + side * 6}" y="${(a + b) / 2 + 5}" text-anchor="${side < 0 ? 'end' : 'start'}">${t}</text>`;
-  const cast = g => h(g.X(g.c[0]), g.X(g.c[1]), 34 + g.h + 8, cm((g.c[1] - g.c[0]) / s), 19), tall = g => v(g.x0 - 10, 34, 34 + g.h, cm(K.T / q), -1), arm = g => v(g.x0 + g.w + 10, g.y(K.T - K.sd), g.y(K.A - 1), cm(K.ah / q), 1);
+  const cast = g => h(g.X(g.c[0]), g.X(g.c[1]), 34 + g.h + 8, cm((g.c[1] - g.c[0]) / s), 19), tall = g => v(g.x0 - 10, 34, 34 + g.h, cm(g.h / k), -1), arm = g => K.yoke ? '' : v(g.x0 + g.w + 10, g.y(K.T - K.sd), g.y(K.A - 1), cm(K.ah / q), 1);
   const chest = (g, n) => `<text x="160" y="${g.y(K.A - 1) + 24}" text-anchor="middle">${cm(n / s)}</text>`, span = (n, t) => h(160 - n / s * k / 2, 160 + n / s * k / 2, 26, cm(n / s), -6);
   const body = n => g => cast(g) + tall(g) + arm(g) + span(n) + chest(g, K.W), P = K.parts, F = K.neck.mid + 2 * K.neck.dec;
-  $('pcs').innerHTML = (P.front ? mk('Перед', P.front, body(F)) : mk('Левая полочка', P.left, g => cast(g) + tall(g) + arm(g) + chest(g, (K.W - K.gap) / 2)) + mk('Правая полочка', P.right, g => cast(g) + tall(g) + arm(g) + chest(g, (K.W - K.gap) / 2)))
-    + mk('Спинка', P.back, body(K.raglan ? K.B : K.NK))
-    + (!P.sleeve ? '' : mk('Рукав, 2 детали', P.sleeve, g => span(K.up ? P.sleeve.last : K.c1) + v(g.x0 - 10, 34, 34 + g.h, cm(K.L / q), -1) + cast(g) + (K.up ? v(g.x0 + g.w + 10, 34, g.y(K.under), cm(K.up / q), 1) + `<text x="160" y="${g.y(K.under) + 22}" text-anchor="middle">${cm(K.c1 / s)}</text>` : '')));
+  $('pcs').innerHTML = (P.front ? mk('Перед', P.front, body(K.yoke ? P.front.last : F)) : mk('Левая полочка', P.left, g => cast(g) + tall(g) + arm(g) + chest(g, (K.W - K.gap) / 2)) + mk('Правая полочка', P.right, g => cast(g) + tall(g) + arm(g) + chest(g, (K.W - K.gap) / 2)))
+    + mk('Спинка', P.back, body(K.yoke ? P.back.last : K.raglan ? K.B : K.NK))
+    + (!P.sleeve ? '' : mk('Рукав, 2 детали', P.sleeve, g => span(K.up ? P.sleeve.last : K.c1) + tall(g) + cast(g) + (K.yoke ? '' : K.up ? v(g.x0 + g.w + 10, 34, g.y(K.under), cm(K.up / q), 1) + `<text x="160" y="${g.y(K.under) + 22}" text-anchor="middle">${cm(K.c1 / s)}</text>` : '')));
+  $('pcs').insertAdjacentHTML('beforeend', K.yoke ? `<div class="yoke"><h3>Кокетка</h3><p>Петли с четырёх деталей вяжутся по кругу: ${P.yoke.cast} → ${P.yoke.last}, высота ${cm(P.yoke.rows.length / q)} см, кругов с убавками: ${P.yoke.rows.filter(r => r.d.length).length}.</p></div>` : '');
   $('pcs').dataset.n = $('pcs').children.length;
   const [r, gg, b] = yarn(); document.documentElement.style.setProperty('--yarn', `rgb(${r},${gg},${b})`);
 }
@@ -219,18 +250,21 @@ const hook = () => S.how === 'hook';
 function steps() {
   const n = k => `${k} ${hook() ? pl(k, 'столбик', 'столбика', 'столбиков') : pl(k)}`, rib = hook() ? 'столбиками без накида' : 'резинкой 1×1', end = hook() ? '' : ', закройте свободно';
   const out = ['Отпарьте детали и дайте высохнуть по размерам выкройки.'];
-  if (K.raglan) out.push('Сшейте четыре шва реглана: скос рукава к скосу переда и спинки, ряд к ряду. Подрезы сшейте друг с другом.'); else out.push('Сшейте оба плеча.');
+  if (K.yoke) { out[0] = 'Свяжите перед, спинку и два рукава до подреза, верхние петли не закрывайте.'; out.push('Наденьте всё на круговые спицы по порядку: перед, рукав, спинка, рукав. Свяжите кокетку по кругу.'); }
+  else if (K.raglan) out.push('Сшейте четыре шва реглана: скос рукава к скосу переда и спинки, ряд к ряду. Подрезы сшейте друг с другом.'); else out.push('Сшейте оба плеча.');
   const high = (K.neck.K - 1) / K.q, holes = Math.max(3, Math.round(high / 8) + 1), buttons = `на второй планке посередине сделайте ${holes} ${pl(holes, 'петлю', 'петли', 'петель')} для пуговиц на равном расстоянии`;
   if (K.open && K.vee) out.push(`Планка одной полосой: поднимите по краю ${n(2 * K.edge + 2 * Math.round(K.neck.nd * .75) + K.rim)} вверх по правой полочке, вокруг шеи и вниз по левой. Свяжите ${cm(+K.m.band)} см ${rib}${end}. По дороге посередине полосы сделайте ${holes} ${pl(holes, 'петлю', 'петли', 'петель')} для пуговиц ниже выреза.`);
   else {
     const band = Math.round(K.collar * K.q * .75);
-    out.push(`Горловина: поднимите по краю ${n(K.pick)} и свяжите ${cm(K.collar)} см ${rib} ${K.open ? 'туда и обратно' : 'по кругу'}${end}.${K.vee ? ' В каждом втором ряду убавляйте 2 петли в середине мыса.' : ''}`);
+    out.push(K.yoke ? `Ворот: не снимая со спиц, свяжите ${n(K.pick)} ${rib} ${cm(K.collar)} см${end}. Перед и спинка у этой кокетки одинаковые.` : `Горловина: поднимите по краю ${n(K.pick)} и свяжите ${cm(K.collar)} см ${rib} ${K.open ? 'туда и обратно' : 'по кругу'}${end}.${K.vee ? ' В каждом втором ряду убавляйте 2 петли в середине мыса.' : ''}`);
     if (K.open) out.push(`Планки: вдоль каждой полочки вместе с краем ворота поднимите ${n(K.edge + band)}, свяжите ${cm(+K.m.band)} см ${rib}${end}; ${buttons}.`);
   }
   if (K.bare) out.push(`Проймы: поднимите по краю каждой ${n(K.around)}, свяжите 2 см ${rib}${end}.`);
   else if (K.setin) out.push('Вшейте рукава: середина оката к плечевому шву, подрез к подрезу, остальное распределите ровно.');
+  else if (K.yoke) out.push('Сшейте подрезы под мышками.');
   else if (!K.raglan) out.push('Приложите середину верхнего края рукава к плечевому шву и пришейте рукав к боковому краю проймы' + (K.arm ? ', верх бокового края рукава к подрезу.' : ' между маркерами.'));
   out.push(K.bare ? 'Сшейте бока, спрячьте концы нитей.' : 'Сшейте бока и рукава одним швом, спрячьте концы нитей.');
+  if (K.yoke) out.push('Отпарьте готовую вещь и дайте высохнуть разложенной.');
   if (K.open) out.push('Пришейте пуговицы напротив петель.');
   $('steps').innerHTML = out.map(t => `<li>${t}</li>`).join('');
 }
@@ -255,7 +289,7 @@ function draw() {
   $('parts').innerHTML = list().map(([k, t]) => { const l = part(k).rows.length, q = Math.min(S.done[k] || 0, l); return `<button data-k="${k}" aria-pressed="${k === S.p}">${t}${q === l ? ' ✓' : q ? ` ${q}/${l}` : ''}</button>`; }).join('');
   $('rows').innerHTML = P.rows.map((r, i) => `<li><button data-i="${i}" aria-pressed="${i < d}" class="${r.d.length ? 'act' : ''}${i === d ? ' cur' : ''}"><span class="n">${i + 1}</span><span class="t">${rowHTML(P, i, S.p)}</span><span class="c">${count(r)}</span></button></li>`).join('');
   const y = chart(); $('cbox').scrollTop = y - $('cbox').clientHeight / 2; $('rbox').scrollTop = $('rows').children[Math.min(d, n - 1)].offsetTop - $('rbox').clientHeight / 2;
-  const nx = list()[list().findIndex(l => l[0] === S.p) + 1], rest = `${hook() ? 'обрежьте нить' : `${P.last === 1 ? 'закройте последнюю' : 'закройте оставшиеся'} ${P.last} ${pl(P.last)}${P.rows.at(-1).seg.length > 1 ? ' с каждой стороны' : ''}`}`;
+  const nx = list()[list().findIndex(l => l[0] === S.p) + 1], rest = `${P.live ? `не закрывайте, оставьте ${P.last} ${pl(P.last)} на спице` : hook() ? 'обрежьте нить' : `${P.last === 1 ? 'закройте последнюю' : 'закройте оставшиеся'} ${P.last} ${pl(P.last)}${P.rows.at(-1).seg.length > 1 ? ' с каждой стороны' : ''}`}`;
   $('now').innerHTML = d < n ? `<small>${name}, ряд ${d + 1} из ${n}, после него ${hook() ? 'столбиков' : 'петель'}: ${count(P.rows[d])}</small>${rowHTML(P, d, S.p)}` : `<small>${name}: ${rest}</small>${nx ? 'Дальше: ' + nx[1] : 'Все детали связаны, переходите к сборке'}`;
   $('ok').textContent = d < n || !nx ? 'Готово' : 'Дальше'; $('back').disabled = !d; $('back').style.opacity = d ? 1 : .45;
 }

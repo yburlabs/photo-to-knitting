@@ -24,9 +24,9 @@ To use it from a phone on the same Wi-Fi, run `uv run server.py --lan` and open 
 
 1. Lay the garment flat, sleeves away from the body, and take the photo from above with the whole garment in the frame.
 2. The program outlines the garment by itself. If it picked something else, draw a frame around the garment. Taps add or remove pieces.
-3. Type one real measurement in centimetres and the gauge of your swatch. Optional: the weight of a 10 × 10 cm square for the amount of yarn, and another width if you want a different size.
+3. Put an A4 sheet next to the garment and tap it on the photo: the program takes the scale from it and levels the camera tilt. Without a sheet, type one real measurement in centimetres. Then type the gauge of your swatch. Optional: the weight of a 10 × 10 cm square for the amount of yarn, and another width if you want a different size.
 4. Choose the cut. The outline cannot show it:
-   - sleeve: straight, raglan, set-in, or none;
+   - sleeve: straight, raglan, round yoke, set-in, or none. Balloon sleeves are found from the outline;
    - front: solid or cardigan;
    - neck: round or V. For a deep neckline, tap its lowest point.
 5. Choose the colours: one colour, stripes, or a stitch-by-stitch picture from the photo, 2 to 6 colours.
@@ -40,6 +40,7 @@ Knitting needles and single crochet are supported.
 |---|---|---|
 | Cut the garment out | `server.py` | GrabCut finds a rough frame, SAM (ViT-B) is asked in several ways, the most garment-like answer wins |
 | Find the key points | `server.py` | HRNet from [GarmentIQ](https://github.com/lygitdata/GarmentIQ), read both as a long and as a short sleeve |
+| Read the scale | `sheet.py` | Edges of the A4 sheet, camera pose, a top-down view of the photo |
 | Measure | `fit.py`, `shape.py` | CMA-ES moves the sizes of a flat sweater until it matches the outline |
 | Take the colours | `shape.py`, `web/color.js` | The photo is flattened onto the pieces, colours are grouped, crooked stripes are straightened |
 | Count stitches and rows | `web/pattern.js` | Plain arithmetic, then an independent recount of every row and seam |
@@ -59,7 +60,7 @@ Nobody has knitted from these patterns yet. Start with a swatch.
 
 ## Not supported
 
-Photos of a garment on a person, reading stitches from the photo, round yokes, balloon sleeves, cables and lace. The back of a picture garment is plain: one photo does not show it.
+Photos of a garment on a person, reading stitches from the photo, cables and lace. The round yoke works only with a solid front and a round neck, and its front neckline is as high as the back. The back of a picture garment is plain: one photo does not show it.
 
 ## Test
 

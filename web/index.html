@@ -22,11 +22,14 @@
   <section id="right" hidden>
     <div id="sizebox">
       <h2>Размер</h2>
-      <p>Измерьте вещь сантиметром в одном месте, остальное посчитается по фото. Длину мерьте от плеча у самой горловины до низа.</p>
+      <div id="sheeted" hidden><p>Размеры сняты по листу А4, фото выровнено.</p><button id="byhand">Измерить вручную</button></div>
+      <div id="hand"><p>Если рядом с вещью лежит лист А4, нажмите кнопку, а потом на лист. Мерить ничего не нужно.</p>
+      <button id="sheet" aria-pressed="false">На фото есть лист А4</button>
+      <p class="or">Или измерьте вещь сантиметром в одном месте. Длину мерьте от плеча у самой горловины до низа.</p>
       <div class="grid two">
         <label><span>Что измерили</span><select id="what"><option value="length">Длина от шеи до низа</option><option value="chest">Ширина под мышками</option><option value="sleeve">Рукав от плеча до края</option></select></label>
         <label><span>Сколько, см</span><input id="real" type="number" inputmode="decimal" step="0.5" min="10" max="150" placeholder="например, 62"></label>
-      </div>
+      </div></div>
       <h3>Плотность по образцу</h3>
       <p>Свяжите квадратик 12 × 12 см, отпарьте и посчитайте в середине.</p>
       <div class="grid three">
@@ -41,7 +44,7 @@
       <h3>Крой</h3>
       <p>По контуру его не видно, выберите сами.</p>
       <div class="grid three">
-        <label><span>Рукав</span><select id="cut"><option value="drop">Прямой</option><option value="raglan">Реглан</option><option value="setin">Втачной</option><option value="none">Без рукавов</option></select></label>
+        <label><span>Рукав</span><select id="cut"><option value="drop">Прямой</option><option value="raglan">Реглан</option><option value="yoke">Кокетка</option><option value="setin">Втачной</option><option value="none">Без рукавов</option></select></label>
         <label><span>Перед</span><select id="front"><option value="solid">Цельный</option><option value="open">На пуговицах</option></select></label>
         <label><span>Вырез</span><select id="neckline"><option value="round">Круглый</option><option value="v">Мысом</option></select></label>
       </div>

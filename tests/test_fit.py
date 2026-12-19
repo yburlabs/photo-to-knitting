@@ -18,7 +18,7 @@ def sweater(rng):
     a, b = u(0.15, 0.9, 2), u(0.05, 0.5, 2)
     return dict(x=500.0, y=120.0, rot=u(-0.08, 0.08), neck=L * u(0.12, 0.18), neck_back=L * u(0.01, 0.04), shoulder=c * u(0.85, 1), slope=L * u(0.04, 0.09),
                 chest=c, armpit=L * u(0.36, 0.45), hem=c * u(0.9, 1.1), length=L, sleeve=L * u(0.75, 1.05), elbow=L * u(0.17, 0.24), cuff=L * u(0.1, 0.16),
-                a1l=a[0], a2l=b[0], a1r=a[1], a2r=b[1], collar=0.0)
+                a1l=a[0], a2l=b[0], a1r=a[1], a2r=b[1], collar=0.0, puff=0.0)
 
 
 def landmarks(P, rng, noise):
@@ -83,3 +83,13 @@ def test_short():
     P.update(sleeve=P["length"] * 0.3, elbow=P["length"] * 0.22, cuff=P["length"] * 0.2, a1l=1.0, a2l=1.0, a1r=1.1, a2r=1.1)
     f = fit(raster(P, (800, 1000)), np.random.default_rng(0).uniform(200, 700, (33, 2)), landmarks(P, rng, 0.01))
     assert f["kind"] == "short" and abs(measures(f)["sleeve"] / P["sleeve"] - 1) < 0.1
+
+
+def test_balloon():
+    """Рукав-фонарик: ширину над манжетой видно по силуэту."""
+    rng = np.random.default_rng(5)
+    for _ in range(3):
+        P = sweater(rng)
+        P.update(cuff=P["length"] * 0.11, puff=P["length"] * 0.16, a1l=0.6, a2l=0.4, a1r=0.7, a2r=0.4)
+        got, true = measures(fit(raster(P, (800, 1000)), landmarks(P, rng, 0.01))), measures(dict(P=P, depth=0))
+        assert abs(got["puff"] / true["puff"] - 1) < 0.15 and got["puff"] > got["cuff"] * 1.5

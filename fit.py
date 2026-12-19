@@ -5,6 +5,7 @@ import numpy as np
 
 from shape import NAMES, from_points, outline
 
+BALLOON = 0.07  # уже этой доли длины вещи: обычная складка, не фонарик
 SIZE = 220  # рабочая высота маски: хватает точности ~0,3 см и считается быстро
 
 
@@ -35,7 +36,7 @@ def sane(P, L, kind="long"):
                    (0.0, P["neck_back"]), (P["cuff"], P["elbow"] * 1.25), (0.03 * L, P["cuff"]), (P["elbow"], np.hypot(P["armpit"] - P["slope"], 0) * 1.35),
                    (0.72 * P["chest"], P["hem"]), (P["hem"], 1.45 * P["chest"]), (P["slope"], 0.22 * L),
                    (low * L, P["sleeve"]), (P["sleeve"], high * L), (P["cuff"], 0.2 * L), (P["elbow"], 0.36 * L),
-                   (0.0, P["collar"]), (P["collar"], 0.25 * L)):
+                   (0.0, P["collar"]), (P["collar"], 0.25 * L), (P["puff"], 0.28 * L)):
         scale = L if hi > 1 or lo > 1 else 1
         bad += max(0.0, (lo - hi) / scale)
     for g in "lr":  # рукав не уходит под корпус
@@ -66,7 +67,8 @@ def generic(small):
                 c = L * ck
                 sl = min(0.95 * L, max(0.3 * L, (W / 2 - 0.9 * c) / max(0.15, np.sin(a)))) if a > 0.5 else 0.85 * L
                 for x in (np.median(xs), (xs.max() + xs.min()) / 2):
-                    P = dict(x=float(x), y=float(top + up * H), collar=up * H + 0.01 * L, rot=0.0, neck=0.16 * L, neck_back=0.02 * L, shoulder=0.95 * c, slope=0.06 * L, chest=c, armpit=0.4 * L,
+                    P = dict(x=float(x), y=float(top + up * H), collar=up * H + 0.01 * L, puff=0.0, rot=0.0,
+                             neck=0.16 * L, neck_back=0.02 * L, shoulder=0.95 * c, slope=0.06 * L, chest=c, armpit=0.4 * L,
                              hem=0.97 * c, length=L, sleeve=sl, elbow=0.2 * L, cuff=0.14 * L, a1l=a, a2l=a * .7, a1r=a, a2r=a * .7)
                     v = iou(raster(P, small.shape), small) - hidden(P, small)
                     if ck not in best or v > best[ck][0]:
@@ -101,21 +103,26 @@ def fit(mask, points, short=None, bare=False, seed=1, hold=0.02, even=0.01):
             best = (*r, d, sleeve)
         if best[0] < 0.1:  # уже село хорошо, остальные старты не нужны
             break
-    _, score, P, depth, kind = best
+    cost, score, P, depth, kind = best
+    if kind != "none":  # фонарик признаём, только если с ним силуэт заметно точнее
+        full = polish(small, dict(P, puff=0.04 * P["length"]), seed, 0.002, even, kind, True)
+        if full[0] < cost and full[2]["puff"] > BALLOON * P["length"]:
+            _, score, P = full
     full = {n: (v if n.startswith("a1") or n.startswith("a2") or n == "rot" else v / k) for n, v in P.items()}
     full["x"] += off[0]
     full["y"] += off[1]
     return dict(P=full, depth=depth / k, iou=score, iou_points=first, trusted=bool(trusted), kind=kind)
 
 
-def polish(small, P0, seed, hold, even, kind):
+def polish(small, P0, seed, hold, even, kind, balloon=False):
     """Подгонка от одного старта. Возвращает (оценку, совпадение, параметры)."""
     L = P0["length"]
-    free = np.array([0.0 if kind == "none" and n in ("sleeve", "elbow", "cuff", "a1l", "a2l", "a1r", "a2r") else 1.0 for n in NAMES])
+    free = np.array([0.0 if kind == "none" and n in ("sleeve", "elbow", "cuff", "puff", "a1l", "a2l", "a1r", "a2r") else 1.0 for n in NAMES])
+    free[NAMES.index("puff")] = balloon
     x0 = np.array([P0[n] for n in NAMES])
-    step = np.array([.04 * L, .04 * L, .05, .03 * L, .02 * L, .05 * L, .03 * L, .05 * L, .05 * L, .05 * L, .05 * L, .07 * L, .03 * L, .03 * L, .25, .25, .25, .25, .04 * L]) * free
+    step = np.array([.04 * L, .04 * L, .05, .03 * L, .02 * L, .05 * L, .03 * L, .05 * L, .05 * L, .05 * L, .05 * L, .07 * L, .03 * L, .03 * L, .25, .25, .25, .25, .04 * L, .05 * L]) * free
     # насколько верим точкам: у горловины и подола сильнее, у подмышек слабее
-    trust = np.array([0, 0, 0, .9, .3, 2., .6, 1.5, .8, 1.2, 0, .15, .15, .3, 0, 0, 0, 0, .15])
+    trust = np.array([0, 0, 0, .9, .3, 2., .6, 1.5, .8, 1.2, 0, .15, .15, .3, 0, 0, 0, 0, .15, .05])
 
     def own(P):
         return 1 - iou(raster(P, small.shape), small) + even * ((P["chest"] / P["hem"] - 1.05) / 0.12) ** 2 + 3 * sane(P, L, kind) + hidden(P, small)
@@ -123,7 +130,7 @@ def polish(small, P0, seed, hold, even, kind):
     def cost(z):
         return own(dict(zip(NAMES, x0 + z * step))) + hold * float(trust @ np.minimum(z * z, 9))
 
-    es = cma.CMAEvolutionStrategy(np.zeros(len(x0)), 0.6, dict(seed=seed, maxfevals=6000, verbose=-9, tolfun=1e-4, popsize=16))
+    es = cma.CMAEvolutionStrategy(np.zeros(len(x0)), 0.6, dict(seed=seed, maxfevals=3000 if balloon else 6000, verbose=-9, tolfun=1e-4, popsize=16))
     es.optimize(cost)
     P = dict(zip(NAMES, (x0 + es.result.xbest * step).tolist()))
     return own(P), iou(raster(P, small.shape), small), P
@@ -143,4 +150,4 @@ def measures(r):
     return dict(length=P["length"], chest=2 * P["chest"], hem=2 * P["hem"], shoulders=2 * sh, neck=2 * P["neck"],
                 neck_depth=max(r["depth"], P["neck_back"]), neck_back=P["neck_back"], slope=slope, armhole=hole,
                 upper=float(np.clip(max(arm, P["elbow"]), 0.6 * hole, hole)),
-                sleeve=P["sleeve"] + extra, cuff=P["cuff"], collar=P["collar"])
+                sleeve=P["sleeve"] + extra, cuff=P["cuff"], puff=P["elbow"] * 0.3 + P["cuff"] * 0.7 + P["puff"] if P.get("puff", 0) > 0 else P["cuff"], collar=P["collar"])

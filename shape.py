@@ -7,7 +7,7 @@ import numpy as np
 
 # корпус: половины ширин, высоты от плеча у горловины; рукав: длина и ширины; поза: положение и углы
 NAMES = ["x", "y", "rot", "neck", "neck_back", "shoulder", "slope", "chest", "armpit", "hem", "length",
-         "sleeve", "elbow", "cuff", "a1l", "a2l", "a1r", "a2r", "collar"]
+         "sleeve", "elbow", "cuff", "a1l", "a2l", "a1r", "a2r", "collar", "puff"]
 
 MIRROR = np.array([1, 6, 5, 4, 3, 2, 33, 32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7]) - 1
 
@@ -55,6 +55,10 @@ def outline(P, seam=None):
         m = n1 + n2
         m = m / (np.hypot(*m) + 1e-9)
         arm = [S, E, W, W - n2 * P["cuff"], E - m * P["elbow"], A]
+        if P.get("puff", 0) > 0:  # фонарик: ткань расходится в обе стороны перед манжетой
+            F, wide = E + d2 * half * 0.7, P["elbow"] * 0.3 + P["cuff"] * 0.7
+            arm[4:4] = [F - n2 * (wide + P["puff"] / 2)]
+            arm[2:2] = [F + n2 * P["puff"] / 2]
         out.append(np.array(([np.array([g * seam[0], seam[1]])] if seam else []) + arm))
     return [q @ R + o for q in out]
 
@@ -119,5 +123,5 @@ def from_points(p):
     def ang(a, b, g):
         v = r.T @ (q(b) - q(a))
         return float(np.clip(np.arctan2(g * v[0], v[1]), -0.6, 2.0))
-    P.update(a1l=ang(7, 9, -1), a2l=ang(9, 11, -1), a1r=ang(33, 31, 1), a2r=ang(31, 29, 1), front_depth=h(4), collar=0.01 * L)
+    P.update(a1l=ang(7, 9, -1), a2l=ang(9, 11, -1), a1r=ang(33, 31, 1), a2r=ang(31, 29, 1), front_depth=h(4), collar=0.01 * L, puff=0.0)
     return P
