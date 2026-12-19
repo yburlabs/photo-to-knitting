@@ -5,6 +5,7 @@ import numpy as np
 
 from shape import NAMES, from_points, outline
 
+PIT = 0.004
 BALLOON = 0.07  # уже этой доли длины вещи: обычная складка, не фонарик
 SIZE = 220  # рабочая высота маски: хватает точности ~0,3 см и считается быстро
 
@@ -112,7 +113,10 @@ def fit(mask, points, short=None, bare=False, seed=1, hold=0.02, even=0.01):
     full = {n: (v if n.startswith("a1") or n.startswith("a2") or n == "rot" else v / k) for n, v in P.items()}
     full["x"] += off[0]
     full["y"] += off[1]
-    return dict(P=full, depth=depth / k, iou=score, iou_points=first, trusted=bool(trusted), kind=kind)
+    # манжету точнее видно на самом контуре; складка её только сужает, поэтому верим рукаву пошире
+    seen = cuffs(mask, full) if kind == "long" else []
+    cuff = float(np.clip(max(seen), 0.7 * full["cuff"], 1.8 * full["cuff"])) if seen else full["cuff"]
+    return dict(P=full, cuff=cuff, depth=depth / k, iou=score, iou_points=first, trusted=bool(trusted), kind=kind)
 
 
 def polish(small, P0, seed, hold, even, kind, balloon=False):
@@ -129,7 +133,9 @@ def polish(small, P0, seed, hold, even, kind, balloon=False):
 
     def own(P):
         v, wrong = compare(P, flat)
-        return 1 - v + wrong + even * ((P["chest"] / P["hem"] - 1.05) / 0.12) ** 2 + 3 * sane(P, L, kind)
+        # где рукав прижат, подмышки по силуэту не видно: тогда держимся обычной доли длины
+        usual = PIT * (np.log(max(P["armpit"], 1) / (0.41 * P["length"])) / 0.13) ** 2
+        return 1 - v + wrong + usual + even * ((P["chest"] / P["hem"] - 1.05) / 0.12) ** 2 + 3 * sane(P, L, kind)
 
     def cost(z):
         return own(dict(zip(NAMES, x0 + z * step))) + hold * float(trust @ np.minimum(z * z, 9))
@@ -140,9 +146,38 @@ def polish(small, P0, seed, hold, even, kind, balloon=False):
     return own(P), iou(raster(P, small.shape), small), P
 
 
+def cuffs(mask, P):
+    """Ширина каждого рукава у края прямо по контуру: самый короткий поперечник через середину рукава."""
+    c, s = np.cos(P["rot"]), np.sin(P["rot"])
+    R, o, (h, w) = np.array([[c, s], [-s, c]]), np.array([P["x"], P["y"]]), mask.shape
+    reach = np.arange(0, 0.22 * P["length"], 0.5)[:, None]
+
+    def inside(q):
+        x, y = np.round(q @ R + o).astype(int).T
+        ok = (x >= 0) & (y >= 0) & (x < w) & (y < h)
+        return ok & mask[np.clip(y, 0, h - 1), np.clip(x, 0, w - 1)]
+
+    def run(q, v):
+        a = inside(q + v * reach)
+        return np.inf if a.all() else reach[np.argmin(a), 0]
+    out = []
+    for g, a1, a2 in ((-1, P["a1l"], P["a2l"]), (1, P["a1r"], P["a2r"])):
+        d1, d2 = (np.array([g * np.sin(a), np.cos(a)]) for a in (a1, a2))
+        n2, half, width = np.array([d2[1], -d2[0]]) * g, P["sleeve"] / 2, []
+        for t in (0.84, 0.87, 0.9, 0.93):
+            q = np.array([g * P["shoulder"], P["slope"]]) + d1 * half + d2 * half * t - n2 * (P["elbow"] * (1 - t) + P["cuff"] * t) / 2
+            if inside(q[None])[0]:
+                v = [n2 * np.cos(a) + d2 * np.sin(a) for a in np.radians(np.arange(-40, 41, 8))]
+                width.append(min(run(q, u) + run(q, -u) for u in v))
+        width = [x for x in width if x < 0.2 * P["length"]]
+        if len(width) > 1:
+            out.append(float(np.median(width)))
+    return out
+
+
 def measures(r):
     """Размеры вещи в пикселях, как их снимают сантиметром."""
-    P = r["P"]
+    P = dict(r["P"], cuff=r.get("cuff") or r["P"]["cuff"])
     # Плечо шире груди не вязать прямым полотном: лишнее отдаём рукаву, размах вещи тот же.
     # Где на самом деле идёт шов рукава, по силуэту не видно.
     sh = min(P["shoulder"], P["chest"])
