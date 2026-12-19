@@ -133,8 +133,9 @@ def polish(small, P0, seed, hold, even, kind, balloon=False):
 
     def own(P):
         v, wrong = compare(P, flat)
-        # где рукав прижат, подмышки по силуэту не видно: тогда держимся обычной доли длины
-        usual = PIT * (np.log(max(P["armpit"], 1) / (0.41 * P["length"])) / 0.13) ** 2
+        # где рукав прижат, подмышки по силуэту не видно: тогда держимся обычной доли вещи
+        z = abs(np.log(max(P["armpit"], 1) / (0.41 * P["length"]))) / 0.13
+        usual = PIT * (z * z if z < 1 else 2 * z - 1)
         return 1 - v + wrong + usual + even * ((P["chest"] / P["hem"] - 1.05) / 0.12) ** 2 + 3 * sane(P, L, kind)
 
     def cost(z):
@@ -168,7 +169,7 @@ def cuffs(mask, P):
             q = np.array([g * P["shoulder"], P["slope"]]) + d1 * half + d2 * half * t - n2 * (P["elbow"] * (1 - t) + P["cuff"] * t) / 2
             if inside(q[None])[0]:
                 v = [n2 * np.cos(a) + d2 * np.sin(a) for a in np.radians(np.arange(-40, 41, 8))]
-                width.append(min(run(q, u) + run(q, -u) for u in v))
+                width.append(min(run(q, u) + run(q, -u) for u in v) * P["cuff"] / (P["elbow"] * (1 - t) + P["cuff"] * t))  # рукав сужается к краю
         width = [x for x in width if x < 0.2 * P["length"]]
         if len(width) > 1:
             out.append(float(np.median(width)))

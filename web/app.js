@@ -236,13 +236,23 @@ function pieces() {
   const v = (x, a, b, t, side) => `<path d="M${x} ${a}V${b}" stroke="var(--soft)"/><text x="${x + side * 6}" y="${(a + b) / 2 + 5}" text-anchor="${side < 0 ? 'end' : 'start'}">${t}</text>`;
   const cast = g => h(g.X(g.c[0]), g.X(g.c[1]), 34 + g.h + 8, cm((g.c[1] - g.c[0]) / s), 19), tall = g => v(g.x0 - 10, 34, 34 + g.h, cm(g.h / k), -1), arm = g => K.yoke ? '' : v(g.x0 + g.w + 10, g.y(K.T - K.sd), g.y(K.A - 1), cm(K.ah / q), 1);
   const chest = (g, n) => `<text x="160" y="${g.y(K.A - 1) + 24}" text-anchor="middle">${cm(n / s)}</text>`, span = (n, t) => h(160 - n / s * k / 2, 160 + n / s * k / 2, 26, cm(n / s), -6);
+  const yawn = P => { const [a, b] = P.rows.at(-1).seg; return b[0] - a[1]; };
   const body = n => g => cast(g) + tall(g) + arm(g) + span(n) + chest(g, K.W), P = K.parts, F = K.neck.mid + 2 * K.neck.dec;
-  $('pcs').innerHTML = (P.front ? mk('Перед', P.front, body(K.yoke ? P.front.last : F)) : mk('Левая полочка', P.left, g => cast(g) + tall(g) + arm(g) + chest(g, (K.W - K.gap) / 2)) + mk('Правая полочка', P.right, g => cast(g) + tall(g) + arm(g) + chest(g, (K.W - K.gap) / 2)))
+  $('pcs').innerHTML = (P.front ? mk('Перед', P.front, body(K.yoke && P.front.rows.at(-1).seg.length < 2 ? P.front.last : K.yoke ? yawn(P.front) : F)) : mk('Левая полочка', P.left, g => cast(g) + tall(g) + arm(g) + chest(g, (K.W - K.gap) / 2)) + mk('Правая полочка', P.right, g => cast(g) + tall(g) + arm(g) + chest(g, (K.W - K.gap) / 2)))
     + mk('Спинка', P.back, body(K.yoke ? P.back.last : K.raglan ? K.B : K.NK))
     + (!P.sleeve ? '' : mk('Рукав, 2 детали', P.sleeve, g => span(K.up ? P.sleeve.last : K.c1) + tall(g) + cast(g) + (K.yoke ? '' : K.up ? v(g.x0 + g.w + 10, 34, g.y(K.under), cm(K.up / q), 1) + `<text x="160" y="${g.y(K.under) + 22}" text-anchor="middle">${cm(K.c1 / s)}</text>` : '')));
-  $('pcs').insertAdjacentHTML('beforeend', K.yoke ? `<div class="yoke"><h3>Кокетка</h3><p>Петли с четырёх деталей вяжутся по кругу: ${P.yoke.cast} → ${P.yoke.last}, высота ${cm(P.yoke.rows.length / q)} см, кругов с убавками: ${P.yoke.rows.filter(r => r.d.length).length}.</p></div>` : '');
-  $('pcs').dataset.n = $('pcs').children.length;
+  $('pcs').insertAdjacentHTML('beforeend', K.yoke ? `<div><h3>Кокетка, вид сверху</h3>${ring()}<p>Петли со всех деталей вяжутся вместе ${P.yoke.turn >= P.yoke.rows.length ? 'по кругу' : P.yoke.turn ? 'по кругу, от начала мыса туда и обратно' : 'туда и обратно'}: ${P.yoke.cast} → ${P.yoke.last}, высота ${cm(P.yoke.rows.length / q)} см, рядов с убавками по всей кокетке: ${P.yoke.rows.filter(r => r.d.some(d => d[0] === 'round')).length}.</p></div>` : '');
+  $('pcs').dataset.n = $('pcs').querySelectorAll('svg').length;
   const [r, gg, b] = yarn(); document.documentElement.style.setProperty('--yarn', `rgb(${r},${gg},${b})`);
+}
+// Кокетка сверху: наружный край держит подрезы, внутренний — горловину; пунктир — ряды с убавками
+function ring() {
+  const Y = K.parts.yoke, h = Y.rows.length, r1 = 118, r0 = Math.max(34, r1 * (Y.last + (K.vee ? K.neck.mid + 2 * K.neck.dec : K.gap)) / Y.W), R = i => r1 - (r1 - r0) * i / h, at = (r, a) => [160 + r * Math.sin(a), 145 + r * Math.cos(a)];
+  // a — угол от середины переда; разрез переда в ряду i, в долях оборота
+  let full = Y.W; const cut = Y.rows.map(r => { for (const d of r.d) if (d[0] === 'round') full -= d[1]; return (full - (r.seg[0][1] - r.seg[0][0])) / full * Math.PI; }), L = cut.map((c, i) => at(R(i), c)), Q = cut.map((c, i) => at(R(i), -c)), j = Y.join, F = j.length === 4 ? j[0] : 2 * j[0] + (Y.W - Y.cast), e = F / Y.W * Math.PI, z = e + 2 * Math.PI * j[1] / Y.W;
+  const arc = (r, a) => Array.from({ length: 73 }, (_, i) => at(r, a + (2 * Math.PI - 2 * a) * i / 72)), seam = a => `<path d="${line([at(r1, a), at(r0, a)], false)}" stroke="var(--soft)"/>`, word = (t, a, n) => { const [x, y] = at((r0 + r1) / 2 + 6, a); return `<text x="${x}" y="${y}" text-anchor="middle">${t}<tspan x="${x}" dy="18">${n}</tspan></text>`; };
+  const k = cut.findIndex(c => c > 0), low = [...arc(r0, cut.at(-1)).reverse(), ...L.slice(Math.max(0, k)).reverse()], side = Q.slice(Math.max(0, k)), body = k ? line(arc(r1, 0)) + line(k < 0 ? arc(r0, 0) : [...side, ...low]) : line([...arc(r1, cut[0]), ...Q, ...low]);
+  return `<svg viewBox="0 0 320 290" role="img" aria-label="Кокетка, вид сверху"><path d="${body}" fill-rule="evenodd" fill="var(--yarn)" fill-opacity=".3" stroke="var(--hot)" stroke-width="2"/>${Y.rows.map((r, i) => r.d.some(d => d[0] === 'round') ? `<path d="${line(arc(R(i), cut[i]), false)}" fill="none" stroke="var(--hot)" stroke-dasharray="4 4" opacity=".45"/>` : '').join('')}${[e, -e, z, -z].map(seam).join('')}${word('спинка', Math.PI, j[2])}${word('рукав', Math.PI / 2, j[1])}${word('рукав', -Math.PI / 2, j[1])}${j.length === 5 ? word('перед', e * .62, j[0]) + word('перед', -e * .62, j[0]) : K.vee ? `<text x="160" y="283" text-anchor="middle">перед ${j[0]}</text>` : word('перед', 0, j[0])}</svg>`;
 }
 // совсем чёрную пряжу высветляем, иначе сетки не видно
 const yarn = () => { if (Z) return Z.colors[0]; const c = S.fit.color, l = c[0] * .3 + c[1] * .59 + c[2] * .11; return l < 70 ? c.map(v => Math.round(v * .6 + 55)) : c; };
@@ -250,13 +260,13 @@ const hook = () => S.how === 'hook';
 function steps() {
   const n = k => `${k} ${hook() ? pl(k, 'столбик', 'столбика', 'столбиков') : pl(k)}`, rib = hook() ? 'столбиками без накида' : 'резинкой 1×1', end = hook() ? '' : ', закройте свободно';
   const out = ['Отпарьте детали и дайте высохнуть по размерам выкройки.'];
-  if (K.yoke) { out[0] = 'Свяжите перед, спинку и два рукава до подреза, верхние петли не закрывайте.'; out.push('Наденьте всё на круговые спицы по порядку: перед, рукав, спинка, рукав. Свяжите кокетку по кругу.'); }
+  if (K.yoke) { out[0] = 'Свяжите перед, спинку и два рукава до подреза, верхние петли не закрывайте.'; const r = K.parts.yoke; out.push(r.join.length === 5 ? 'Наденьте всё на круговые спицы по порядку: половина переда, рукав, спинка, рукав, другая половина переда. Свяжите кокетку туда и обратно.' : `Наденьте всё на круговые спицы по порядку: перед, рукав, спинка, рукав. Свяжите кокетку по кругу${K.vee ? ', а от начала мыса туда и обратно' : ''}.`); }
   else if (K.raglan) out.push('Сшейте четыре шва реглана: скос рукава к скосу переда и спинки, ряд к ряду. Подрезы сшейте друг с другом.'); else out.push('Сшейте оба плеча.');
   const high = (K.neck.K - 1) / K.q, holes = Math.max(3, Math.round(high / 8) + 1), buttons = `на второй планке посередине сделайте ${holes} ${pl(holes, 'петлю', 'петли', 'петель')} для пуговиц на равном расстоянии`;
-  if (K.open && K.vee) out.push(`Планка одной полосой: поднимите по краю ${n(2 * K.edge + 2 * Math.round(K.neck.nd * .75) + K.rim)} вверх по правой полочке, вокруг шеи и вниз по левой. Свяжите ${cm(+K.m.band)} см ${rib}${end}. По дороге посередине полосы сделайте ${holes} ${pl(holes, 'петлю', 'петли', 'петель')} для пуговиц ниже выреза.`);
+  if (K.open && K.vee) out.push(`Планка одной полосой: ${K.yoke ? `вместе с ${K.rim} петлями на спице наберите` : 'поднимите по краю'} ${n(2 * K.edge + 2 * Math.round(K.neck.nd * .75) + K.rim)} вверх по правой полочке, вокруг шеи и вниз по левой. Свяжите ${cm(+K.m.band)} см ${rib}${end}. По дороге посередине полосы сделайте ${holes} ${pl(holes, 'петлю', 'петли', 'петель')} для пуговиц ниже выреза.`);
   else {
     const band = Math.round(K.collar * K.q * .75);
-    out.push(K.yoke ? `Ворот: не снимая со спиц, свяжите ${n(K.pick)} ${rib} ${cm(K.collar)} см${end}. Перед и спинка у этой кокетки одинаковые.` : `Горловина: поднимите по краю ${n(K.pick)} и свяжите ${cm(K.collar)} см ${rib} ${K.open ? 'туда и обратно' : 'по кругу'}${end}.${K.vee ? ' В каждом втором ряду убавляйте 2 петли в середине мыса.' : ''}`);
+    out.push(K.yoke && !K.vee ? `Ворот: не снимая со спиц, свяжите ${n(K.pick)} ${rib} ${cm(K.collar)} см${end}. Спереди и сзади эта кокетка одной высоты.` : `Горловина: ${K.yoke ? `к ${K.rim} на спице поднимите петли по краям мыса, всего ${n(K.pick)},` : `поднимите по краю ${n(K.pick)}`} и свяжите ${cm(K.collar)} см ${rib} ${K.open ? 'туда и обратно' : 'по кругу'}${end}.${K.vee ? ' В каждом втором ряду убавляйте 2 петли в середине мыса.' : ''}`);
     if (K.open) out.push(`Планки: вдоль каждой полочки вместе с краем ворота поднимите ${n(K.edge + band)}, свяжите ${cm(+K.m.band)} см ${rib}${end}; ${buttons}.`);
   }
   if (K.bare) out.push(`Проймы: поднимите по краю каждой ${n(K.around)}, свяжите 2 см ${rib}${end}.`);

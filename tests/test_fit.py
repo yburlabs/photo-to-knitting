@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from fit import fit, measures, raster  # noqa: E402
 from shape import MIRROR, from_points  # noqa: E402
 
-LIMIT = dict(length=3, chest=5, hem=5, sleeve=5, shoulders=8)  # медиана ошибки, %
+LIMIT = dict(length=3, chest=5, hem=5, sleeve=5, shoulders=8, armhole=6, cuff=5)  # медиана ошибки, %
 
 
 def sweater(rng):
