@@ -12,9 +12,9 @@
       <div id="stage"><img id="img" alt="Фото вещи"><svg id="over" aria-hidden="true"></svg></div>
       <p id="say" role="status"></p>
       <div class="bar">
-        <button id="more" aria-pressed="true">Добавить кусок</button><button id="less" aria-pressed="false">Убрать лишнее</button>
+        <button id="redo">Обвести рамкой</button><button id="more" aria-pressed="true">Добавить кусок</button><button id="less" aria-pressed="false">Убрать лишнее</button>
         <button id="low" aria-pressed="false" hidden>Указать низ выреза</button>
-        <button id="undo">Отменить тап</button><button id="turn">Повернуть</button><button id="other">Другое фото</button>
+        <button id="undo">Отменить</button><button id="turn">Повернуть</button><button id="other">Другое фото</button>
       </div>
       <ul class="legend" id="legend" hidden><li><i class="l1"></i>вырезанная вещь</li><li><i class="l2"></i>выкройка по схеме</li></ul>
     </div>
@@ -34,12 +34,21 @@
         <label><span>Рядов в 10 см</span><input id="gr" type="number" inputmode="decimal" step="0.5" min="5" max="70"></label>
         <label><span>Чем вяжем</span><select id="how"><option value="knit">Спицы</option><option value="hook">Крючок</option></select></label>
       </div>
+      <div class="grid two wide">
+        <label><span>Вес квадрата 10 × 10 см, г (для расхода пряжи)</span><input id="gram" type="number" inputmode="decimal" step="0.1" min="0.5" max="40" placeholder="можно не указывать"></label>
+        <label><span>Связать другой ширины, см (под мышками)</span><input id="target" type="number" inputmode="decimal" step="0.5" min="20" max="95" placeholder="как на фото"></label>
+      </div>
       <h3>Крой</h3>
       <p>По контуру его не видно, выберите сами.</p>
       <div class="grid three">
-        <label><span>Рукав</span><select id="cut"><option value="drop">Прямой</option><option value="raglan">Реглан</option></select></label>
+        <label><span>Рукав</span><select id="cut"><option value="drop">Прямой</option><option value="raglan">Реглан</option><option value="setin">Втачной</option><option value="none">Без рукавов</option></select></label>
         <label><span>Перед</span><select id="front"><option value="solid">Цельный</option><option value="open">На пуговицах</option></select></label>
         <label><span>Вырез</span><select id="neckline"><option value="round">Круглый</option><option value="v">Мысом</option></select></label>
+      </div>
+      <h3>Рисунок</h3>
+      <div class="grid two wide">
+        <label><span>Перенести с фото</span><select id="motif"><option value="none">Нет, один цвет</option><option value="stripes">Полосы</option><option value="picture">Рисунок по петлям</option></select></label>
+        <label id="tones"><span>Сколько цветов</span><select id="colors"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
       </div>
       <details><summary>Мерки, см</summary><p>Сняты с фото. Исправьте, если измерили точнее.</p><div class="grid three" id="dims"></div><button id="reset">Вернуть с фото</button></details>
       <div id="msg" role="status"></div>
@@ -49,6 +58,7 @@
     <h2>Выкройка</h2>
     <p>Размеры готовых деталей в сантиметрах, без швов.</p>
     <div id="pcs"></div>
+    <div id="wool"></div>
     <div class="head"><h2 id="pname"></h2><div class="bar" id="parts" role="group" aria-label="Детали"></div></div>
     <div class="cols">
       <div><div class="bar zoom"><button id="zo" aria-label="Мельче">−</button><button id="zi" aria-label="Крупнее">+</button><span>Нажмите на ряд, чтобы отметить до него</span></div>
@@ -61,4 +71,4 @@
   </section>
 </main>
 <div class="now" id="nowbar" hidden><p id="now" aria-live="polite"></p><button id="back">Назад</button><button id="ok">Готово</button></div>
-<script src="pattern.js"></script><script src="app.js"></script></body></html>
+<script src="pattern.js"></script><script src="color.js"></script><script src="app.js"></script></body></html>

@@ -62,3 +62,24 @@ def test_sizes():
     med = {k: round(float(np.median(v)), 1) for k, v in err.items()}
     print(med, "худшее", {k: round(max(v), 1) for k, v in err.items()})
     assert all(med[k] <= LIMIT[k] for k in LIMIT), med
+
+
+def test_sleeveless():
+    """Безрукавку по силуэту не отличить от прижатых рукавов, поэтому о ней говорит человек."""
+    rng = np.random.default_rng(3)
+    for _ in range(3):
+        P = dict(sweater(rng), sleeve=0.0)
+        P["shoulder"] = P["chest"] * 0.75
+        f = fit(raster(P, (800, 1000)), None, landmarks(P, rng, 0.01), bare=True)
+        got = measures(f)
+        assert f["kind"] == "none" and f["iou"] > 0.96
+        assert abs(got["chest"] / P["chest"] / 2 - 1) < 0.05 and abs(got["shoulders"] / P["shoulder"] / 2 - 1) < 0.08
+
+
+def test_short():
+    """Короткий рукав должен остаться коротким."""
+    rng = np.random.default_rng(4)
+    P = sweater(rng)
+    P.update(sleeve=P["length"] * 0.3, elbow=P["length"] * 0.22, cuff=P["length"] * 0.2, a1l=1.0, a2l=1.0, a1r=1.1, a2r=1.1)
+    f = fit(raster(P, (800, 1000)), np.random.default_rng(0).uniform(200, 700, (33, 2)), landmarks(P, rng, 0.01))
+    assert f["kind"] == "short" and abs(measures(f)["sleeve"] / P["sleeve"] - 1) < 0.1

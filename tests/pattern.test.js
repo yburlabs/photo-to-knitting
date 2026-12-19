@@ -2,16 +2,16 @@
 const { calc, check, back } = require('../web/pattern.js');
 let z = 7; const rnd = () => (z = z * 16807 % 2147483647) / 2147483647, u = (a, b) => a + (b - a) * rnd(), pick = a => a[Math.floor(rnd() * a.length)];
 let failed = 0;
-for (const cut of ['drop', 'raglan']) for (const front of ['solid', 'open']) for (const neckline of ['round', 'v']) {
+for (const cut of ['drop', 'raglan', 'setin', 'none']) for (const front of ['solid', 'open']) for (const neckline of ['round', 'v']) {
   let ok = 0, refused = 0; const bad = [], worst = {};
   for (let n = 0; n < 10000; n++) {
-    const chest = u(28, 80), armhole = u(12, 32), m = { cut, front, neckline, band: u(1.5, 5), upper: armhole * u(.7, 1), gs: pick([9, 11, 13, 16, 18, 21, 24, 28, 32]), gr: pick([12, 16, 18, 22, 25, 28, 34, 42]), chest, hem: chest * u(.8, 1.2), length: u(35, 95), shoulders: chest * u(.75, 1.05), neck: u(14, 30), neck_depth: u(2, neckline === "v" ? 45 : 20), neck_back: u(0, 4), slope: u(0, 8), armhole, sleeve: u(12, 65), cuff: u(6, 16), rib: u(2, 8) };
+    const chest = u(28, 80), armhole = u(12, 32), m = { cut, front, neckline, band: u(1.5, 5), upper: armhole * u(.65, 1), gs: pick([9, 11, 13, 16, 18, 21, 24, 28, 32]), gr: pick([12, 16, 18, 22, 25, 28, 34, 42]), chest, hem: chest * u(.8, 1.2), length: u(35, 95), shoulders: chest * (cut === 'setin' || cut === 'none' ? u(.7, .88) : u(.75, 1.05)), neck: u(14, 30), neck_depth: u(2, neckline === "v" ? 45 : 20), neck_back: u(0, 4), slope: u(0, 8), armhole, sleeve: u(12, 65), cuff: u(6, 16), rib: u(2, 8) };
     const c = calc(m); if (c.err.length) { refused++; continue; }
     const b = check(c); if (b.length) bad.push([m, b[0]]); else ok++;
     const r = back(c); for (const k of ['length', 'chest', 'hem', 'sleeve', 'armhole']) worst[k] = +Math.max(worst[k] || 0, Math.abs(r[k] - m[k]) * (k === 'chest' || k === 'hem' ? m.gs : m.gr) / 10).toFixed(2);
   }
   console.log(cut, front, neckline, { ok, refused, bad: bad.length }, 'worst rounding in stitches or rows:', JSON.stringify(worst));
   if (bad.length) { failed = 1; console.log(JSON.stringify(bad.slice(0, 2))); }
-  if (ok < 3000) { failed = 1; console.log('слишком много отказов'); }
+  if (ok < 2500) { failed = 1; console.log('слишком много отказов'); }
 }
 process.exit(failed);

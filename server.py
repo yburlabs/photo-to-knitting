@@ -7,6 +7,7 @@
 # ///
 """Фото вещи → контур → мерки. Расчёт петель живёт в web/pattern.js и работает в браузере."""
 import argparse
+import base64
 import io
 import threading
 import uuid
@@ -21,7 +22,7 @@ from PIL import Image, ImageOps
 from pydantic import BaseModel
 
 from fit import fit, measures
-from shape import front_neck, outline
+from shape import flatten, from_short, front_neck, outline
 
 ROOT = Path(__file__).parent
 POINTS_URL = "https://huggingface.co/lygitdata/garmentiq/resolve/main/hrnet.pth"
@@ -50,16 +51,17 @@ class Models:
         self.net = PoseHighResolutionNet()
         self.net.load_state_dict(state.state_dict() if hasattr(state, "state_dict") else state)
         self.net.eval()
-        self.detect = lambda img: garmentiq.landmark.detect("long sleeve top", garment_classes, img, self.net)[0]
+        self.detect = lambda kind, img: np.array(garmentiq.landmark.detect(kind, garment_classes, img, self.net)[0]).reshape(-1, 2)
 
     def points(self, rgb, mask):
+        """Точки в двух прочтениях: длинный рукав и короткий. Какое верное, решает подгонка."""
         ys, xs = np.where(mask)
         p = 40
         y0, x0 = max(ys.min() - p, 0), max(xs.min() - p, 0)
         img = rgb.copy()
         img[~mask] = 255
         crop = img[y0:ys.max() + p, x0:xs.max() + p].copy()
-        return np.array(self.detect(crop)).reshape(-1, 2) + [x0, y0]
+        return self.detect("long sleeve top", crop) + [x0, y0], from_short(self.detect("short sleeve top", crop) + [x0, y0])
 
 
 _models, _lock = None, threading.Lock()
@@ -73,12 +75,14 @@ def models():
     return _models
 
 
-def clean(mask):
-    """Самый большой кусок без мелких дыр."""
+def clean(mask, taps=()):
+    """Кусок, по которому нажали (без нажатий самый большой), без мелких дыр."""
     n, lab, st, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8))
-    if n < 2:
+    hit = {int(i) for x, y in taps for i in lab[max(0, y - 6):y + 7, max(0, x - 6):x + 7].ravel()} - {0}
+    if n < 2 or taps and not hit:
         return None
-    m = (lab == 1 + st[1:, 4].argmax()).astype(np.uint8)
+    ids = hit or range(1, n)
+    m = (lab == max(ids, key=lambda i: st[i, 4])).astype(np.uint8)
     n, lab, st, _ = cv2.connectedComponentsWithStats(1 - m)
     for i in range(1, n):
         x, y, w, h, area = st[i]
@@ -87,14 +91,23 @@ def clean(mask):
     return m > 0
 
 
-def analyse(rgb, mask):
+def webp(rgba):
+    k = min(1, 420 / max(rgba.shape[:2]))
+    b = io.BytesIO()
+    Image.fromarray(cv2.resize(rgba, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)).save(b, "WEBP", quality=88)
+    return "data:image/webp;base64," + base64.b64encode(b.getvalue()).decode()
+
+
+def analyse(rgb, mask, bare=False):
     """Мерки в пикселях и всё, что нужно, чтобы наложить выкройку обратно."""
-    r = fit(mask, models().points(rgb, mask))
+    r = fit(mask, *models().points(rgb, mask), bare)
     h, w = mask.shape
     b = max(3, round(min(h, w) * 0.006))
     edges = dict(top=mask[:b].any(), bottom=mask[-b:].any(), left=mask[:, :b].any(), right=mask[:, -b:].any())
     med = np.median(rgb[mask], axis=0).astype(int).tolist()
-    return dict(P=r["P"], iou=r["iou"], px=measures(r), cropped=[k for k, v in edges.items() if v], color=med)
+    px = measures(r)
+    tex, ext = flatten(rgb, mask, r["P"], px["upper"] * 1.15)
+    return dict(P=r["P"], iou=r["iou"], kind=r["kind"], px=px, tex=[webp(t) for t in tex], ext=ext, cropped=[k for k, v in edges.items() if v], color=med)
 
 
 def redraw(P, px):
@@ -125,9 +138,64 @@ def near(rgb, x, y):
     return out
 
 
+def tighten(rgb, box):
+    """GrabCut: грубо отделяет вещь от фона внутри рамки и возвращает рамку поуже."""
+    k = 256 / max(rgb.shape[:2])
+    img = cv2.resize(rgb, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
+    h, w = img.shape[:2]
+    x0, y0, x1, y1 = (int(v * k) for v in box)
+    x0, y0, x1, y1 = max(1, x0), max(1, y0), min(w - 2, x1), min(h - 2, y1)
+    if x1 - x0 < 12 or y1 - y0 < 12:
+        return None
+    g = np.zeros((h, w), np.uint8)
+    cv2.setRNGSeed(1)
+    cv2.grabCut(img, g, (x0, y0, x1 - x0, y1 - y0), np.zeros((1, 65)), np.zeros((1, 65)), 4, cv2.GC_INIT_WITH_RECT)
+    m = cv2.morphologyEx(((g == cv2.GC_FGD) | (g == cv2.GC_PR_FGD)).astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5)))
+    n, _, st, _ = cv2.connectedComponentsWithStats(m)
+    if n < 2:
+        return None
+    x, y, w, h = st[1 + st[1:, 4].argmax(), :4]
+    return [max(0, (x - 1) / k), max(0, (y - 1) / k), (x + w + 1) / k, (y + h + 1) / k]
+
+
+def fills(m, box):
+    """Похоже ли на вещь в рамке: доходит до её краёв, не вылезает и не рваная."""
+    if m is None:
+        return 0.0
+    ys, xs = np.where(m)
+    x0, y0, x1, y1 = (int(v) for v in box)
+    cover = min(1, np.ptp(xs) / max(1, x1 - x0)) * min(1, np.ptp(ys) / max(1, y1 - y0))
+    c = max(cv2.findContours(m.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0], key=cv2.contourArea)
+    hull = cv2.convexHull(c)
+    solid = cv2.contourArea(c) / max(1, cv2.contourArea(hull))
+    # фон в клетку или вокруг вещи: край изрезан, внутри дыры
+    smooth = min(1, cv2.arcLength(hull, True) / cv2.arcLength(c, True) / 0.6) * min(1, m.sum() / max(1, cv2.contourArea(c)))
+    return float(cover * solid * smooth**2 * m[y0:y1 + 1, x0:x1 + 1].sum() / m.sum())
+
+
+def sam(p, taps=(), box=None):
+    ask = [dict(type="point", label=int(bool(k)), data=[round(x), round(y)]) for x, y, k in taps]
+    if box:
+        ask.append(dict(type="rectangle", data=[round(v) for v in box]))
+    return clean(np.array(p["sam"].predict(sam_prompt=ask)[0]) > 127, [(round(x), round(y)) for x, y, k in taps if k])
+
+
+def framed(p, box, whole=False):
+    """Одна рамка, несколько способов спросить SAM; берём самый похожий на вещь ответ."""
+    near_box = tighten(p["rgb"], box)
+    frame = near_box if whole and near_box else box
+    middle = [((frame[0] + frame[2]) / 2, (frame[1] + frame[3]) / 2, 1)]
+    tries = [(t, b) for b in (box, near_box) if b and not (whole and b is box) for t in ((), middle)]
+    if whole:  # обычно вещь в середине кадра
+        tries.append(([((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, 1)], None))
+    best = max(((sam(p, t, b), b) for t, b in tries), key=lambda a: fills(a[0], frame), default=(None, None))
+    return (*best, fills(best[0], frame))
+
+
 class Cut(BaseModel):
     id: str
-    taps: list[tuple[float, float, int]]
+    taps: list[tuple[float, float, int]] = []
+    box: tuple[float, float, float, float] | None = None
 
 
 class Draw(BaseModel):
@@ -161,33 +229,35 @@ def find(key):
 @app.post("/api/cut")
 def cut(c: Cut):
     p = find(c.id)
-    if not any(t[2] for t in c.taps):
-        raise HTTPException(400, "Нажмите на саму вещь")
-
-    def mask(taps):
-        tap = [dict(type="point", label=int(bool(k)), data=[round(x), round(y)]) for x, y, k in taps]
-        return clean(np.array(p["sam"].predict(sam_prompt=tap)[0]) > 127)
-
-    m = mask(c.taps)
-    if len(c.taps) == 1 and (m is None or m.mean() < 0.05):  # попали в надпись, ворот или складку
-        wide = mask([(u, v, 1) for u, v in near(p["rgb"], round(c.taps[0][0]), round(c.taps[0][1]))])
-        if wide is not None and (m is None or wide.sum() > m.sum()):
-            m = wide
+    h, w = p["rgb"].shape[:2]
+    box = c.box
+    if c.box and not c.taps:
+        m, box, _ = framed(p, c.box)
+    elif not c.box and not c.taps:  # только что загрузили: ищем вещь сами во всём кадре
+        m, box, _ = framed(p, (w * 0.02, h * 0.02, w * 0.98, h * 0.98), True)
+    elif c.box:  # поправки тапами к уже найденной рамке
+        m = sam(p, c.taps, c.box)
+    else:
+        m = sam(p, c.taps)
+        if len(c.taps) == 1 and (m is None or m.mean() < 0.05):  # попали в надпись, ворот или складку
+            wide = sam(p, [(u, v, 1) for u, v in near(p["rgb"], round(c.taps[0][0]), round(c.taps[0][1]))])
+            if wide is not None and (m is None or wide.sum() > m.sum()):
+                m = wide
     if m is None or m.mean() < 0.01:
         p["mask"] = None
-        raise HTTPException(422, "Здесь вещь не нашлась. Нажмите ближе к её середине")
+        raise HTTPException(422, "Вещь не нашлась. Обведите её рамкой с небольшим запасом")
     p["mask"] = m
     cs, _ = cv2.findContours(m.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     edge = cv2.approxPolyDP(max(cs, key=cv2.contourArea), 1.2, True)[:, 0]
-    return dict(contour=edge.tolist(), share=float(m.mean()))
+    return dict(contour=edge.tolist(), box=box)
 
 
 @app.post("/api/fit/{key}")
-def measure(key: str):
+def measure(key: str, bare: bool = False):
     p = find(key)
     if p["mask"] is None:
         raise HTTPException(400, "Сначала нажмите на вещь")
-    return analyse(p["rgb"], p["mask"])
+    return analyse(p["rgb"], p["mask"], bare)
 
 
 @app.post("/api/outline")

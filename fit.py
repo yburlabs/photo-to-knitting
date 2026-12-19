@@ -26,14 +26,16 @@ def iou(a, b):
     return float((a & b).sum() / max(1, (a | b).sum()))
 
 
-def sane(P, L):
+def sane(P, L, kind="long"):
     """Штраф за невозможную вещь: плечи уже горловины, пройма ниже подола и т. п."""
     bad = 0.0
+    low, high = dict(long=(0.55, 1.2), short=(0.12, 0.62), none=(0, 1))[kind]
     for lo, hi in ((0.06, P["neck"] / L), (P["neck"] * 1.15, P["shoulder"]), (P["shoulder"] * 0.85, P["chest"]),
                    (P["slope"] + 0.12 * L, P["armpit"]), (P["armpit"], P["length"] * 0.85), (0.0, P["slope"]),
                    (0.0, P["neck_back"]), (P["cuff"], P["elbow"] * 1.25), (0.03 * L, P["cuff"]), (P["elbow"], np.hypot(P["armpit"] - P["slope"], 0) * 1.35),
                    (0.72 * P["chest"], P["hem"]), (P["hem"], 1.45 * P["chest"]), (P["slope"], 0.22 * L),
-                   (P["sleeve"], 1.2 * L), (0.55 * L, P["sleeve"]), (P["cuff"], 0.2 * L), (P["elbow"], 0.36 * L), (0.0, P["collar"]), (P["collar"], 0.25 * L)):
+                   (low * L, P["sleeve"]), (P["sleeve"], high * L), (P["cuff"], 0.2 * L), (P["elbow"], 0.36 * L),
+                   (0.0, P["collar"]), (P["collar"], 0.25 * L)):
         scale = L if hi > 1 or lo > 1 else 1
         bad += max(0.0, (lo - hi) / scale)
     for g in "lr":  # рукав не уходит под корпус
@@ -72,41 +74,51 @@ def generic(small):
     return [P for _, P in sorted(best.values(), key=lambda b: -b[0])[:2]]
 
 
-def fit(mask, points, seed=1, hold=0.02, even=0.01):
+def fit(mask, points, short=None, bare=False, seed=1, hold=0.02, even=0.01):
     ys, xs = np.where(mask)
     k = SIZE / (ys.max() - ys.min() + 1)
-    pad = 12
-    off = np.array([xs.min(), ys.min()]) - pad / k
-    h, w = SIZE + 2 * pad, int((xs.max() - xs.min() + 1) * k) + 2 * pad
+    pad, side = 12, 70  # запас по бокам, чтобы лишний рукав не прятался за краем
+    off = np.array([xs.min() - side / k, ys.min() - pad / k])
+    h, w = SIZE + 2 * pad, int((xs.max() - xs.min() + 1) * k) + 2 * side
     small = cv2.warpAffine(mask.astype(np.uint8) * 255, np.float32([[k, 0, -off[0] * k], [0, k, -off[1] * k]]), (w, h), flags=cv2.INTER_AREA) > 127
-    P0 = from_points((np.asarray(points, float) - off) * k)
-    depth = P0.pop("front_depth")
-    first = iou(raster(P0, small.shape), small)
-    trusted = first >= 0.68 and sane(P0, P0["length"]) < 0.15
+    starts = []
+    for p, sleeve in ((short, "none"),) if bare else ((points, "long"), (short, "short")):
+        if p is None:
+            continue
+        P0 = from_points((np.asarray(p, float) - off) * k)
+        depth = P0.pop("front_depth")
+        if sleeve == "none":
+            P0.update(sleeve=0.0, elbow=0.05 * P0["length"], cuff=0.05 * P0["length"])
+        v = iou(raster(P0, small.shape), small)
+        starts.append((v, P0, depth, sleeve, v >= 0.68 and sane(P0, P0["length"], sleeve) < 0.15))
+    starts.sort(key=lambda a: -a[0])
+    first, trusted = starts[0][0], any(a[4] for a in starts)
     best = None
-    for P, d, h in ([(P0, depth, hold)] if trusted else []) + [(G, 0.12 * G["length"], 0.0) for G in generic(small)]:
-        r = polish(small, P, seed, h, even)
+    tries = [(P0, depth, hold, sleeve) for _, P0, depth, sleeve, good in starts if good or bare] + [(G, 0.12 * G["length"], 0.0, "long") for G in ([] if bare else generic(small))]
+    for P, d, h, sleeve in tries:
+        r = polish(small, P, seed, h, even, sleeve)
         if best is None or r[0] < best[0] - (0.04 if h == 0 and trusted else 0):
-            best = (*r, d)
-        if best[0] < 0.1:  # по точкам уже село хорошо, запасной старт не нужен
+            best = (*r, d, sleeve)
+        if best[0] < 0.1:  # уже село хорошо, остальные старты не нужны
             break
-    _, score, P, depth = best
+    _, score, P, depth, kind = best
     full = {n: (v if n.startswith("a1") or n.startswith("a2") or n == "rot" else v / k) for n, v in P.items()}
     full["x"] += off[0]
     full["y"] += off[1]
-    return dict(P=full, depth=depth / k, iou=score, iou_points=first, trusted=bool(trusted))
+    return dict(P=full, depth=depth / k, iou=score, iou_points=first, trusted=bool(trusted), kind=kind)
 
 
-def polish(small, P0, seed, hold, even):
+def polish(small, P0, seed, hold, even, kind):
     """Подгонка от одного старта. Возвращает (оценку, совпадение, параметры)."""
     L = P0["length"]
+    free = np.array([0.0 if kind == "none" and n in ("sleeve", "elbow", "cuff", "a1l", "a2l", "a1r", "a2r") else 1.0 for n in NAMES])
     x0 = np.array([P0[n] for n in NAMES])
-    step = np.array([.04 * L, .04 * L, .05, .03 * L, .02 * L, .05 * L, .03 * L, .05 * L, .05 * L, .05 * L, .05 * L, .07 * L, .03 * L, .03 * L, .25, .25, .25, .25, .04 * L])
+    step = np.array([.04 * L, .04 * L, .05, .03 * L, .02 * L, .05 * L, .03 * L, .05 * L, .05 * L, .05 * L, .05 * L, .07 * L, .03 * L, .03 * L, .25, .25, .25, .25, .04 * L]) * free
     # насколько верим точкам: у горловины и подола сильнее, у подмышек слабее
     trust = np.array([0, 0, 0, .9, .3, 2., .6, 1.5, .8, 1.2, 0, .15, .15, .3, 0, 0, 0, 0, .15])
 
     def own(P):
-        return 1 - iou(raster(P, small.shape), small) + even * ((P["chest"] / P["hem"] - 1.05) / 0.12) ** 2 + 3 * sane(P, L) + hidden(P, small)
+        return 1 - iou(raster(P, small.shape), small) + even * ((P["chest"] / P["hem"] - 1.05) / 0.12) ** 2 + 3 * sane(P, L, kind) + hidden(P, small)
 
     def cost(z):
         return own(dict(zip(NAMES, x0 + z * step))) + hold * float(trust @ np.minimum(z * z, 9))
