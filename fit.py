@@ -1,0 +1,130 @@
+"""Подгонка: двигаем размеры деталей, пока силуэт не совпадёт с вырезанной вещью."""
+import cma
+import cv2
+import numpy as np
+
+from shape import NAMES, from_points, outline
+
+SIZE = 220  # рабочая высота маски: хватает точности ~0,3 см и считается быстро
+
+
+def raster(P, shape):
+    return count(P, shape) > 0
+
+
+def count(P, shape):
+    """Сколько деталей закрывает каждую точку."""
+    out = np.zeros(shape, np.uint8)
+    for q in outline(P):
+        m = np.zeros(shape, np.uint8)
+        cv2.fillPoly(m, [np.round(q * 8).astype(np.int32)], 1, shift=3)
+        out += m
+    return out
+
+
+def iou(a, b):
+    return float((a & b).sum() / max(1, (a | b).sum()))
+
+
+def sane(P, L):
+    """Штраф за невозможную вещь: плечи уже горловины, пройма ниже подола и т. п."""
+    bad = 0.0
+    for lo, hi in ((0.06, P["neck"] / L), (P["neck"] * 1.15, P["shoulder"]), (P["shoulder"] * 0.85, P["chest"]),
+                   (P["slope"] + 0.12 * L, P["armpit"]), (P["armpit"], P["length"] * 0.85), (0.0, P["slope"]),
+                   (0.0, P["neck_back"]), (P["cuff"], P["elbow"] * 1.25), (0.03 * L, P["cuff"]), (P["elbow"], np.hypot(P["armpit"] - P["slope"], 0) * 1.35),
+                   (0.72 * P["chest"], P["hem"]), (P["hem"], 1.45 * P["chest"]), (P["slope"], 0.22 * L),
+                   (P["sleeve"], 1.2 * L), (0.55 * L, P["sleeve"]), (P["cuff"], 0.2 * L), (P["elbow"], 0.36 * L), (0.0, P["collar"]), (P["collar"], 0.25 * L)):
+        scale = L if hi > 1 or lo > 1 else 1
+        bad += max(0.0, (lo - hi) / scale)
+    for g in "lr":  # рукав не уходит под корпус
+        bad += 0.5 * max(0.0, -0.1 - P["a1" + g]) + 0.5 * max(0.0, -0.35 - P["a2" + g])
+    return bad
+
+
+def hidden(P, small):
+    """Доля вещи, где рукав лежит поверх корпуса или вывернут сам через себя: силуэт так закрыть можно, измерить нельзя."""
+    twist = 0.0
+    for q in outline(P)[1:]:
+        m = np.zeros(small.shape, np.uint8)
+        cv2.fillPoly(m, [np.round(q * 8).astype(np.int32)], 1, shift=3)
+        x, y = q[:, 0], q[:, 1]
+        twist += max(0.0, m.sum() - abs(float(x @ np.roll(y, -1) - y @ np.roll(x, -1))) / 2 - 0.02 * small.sum())
+    return 0.6 * float(((count(P, small.shape) > 1).sum() + 2 * twist) / small.sum())
+
+
+def generic(small):
+    """Запасные старты, если точки не нашлись: типовые свитера, узкий и широкий, вписанные в силуэт."""
+    ys, xs = np.where(small)
+    H, W, top = ys.max() - ys.min(), xs.max() - xs.min(), ys.min()
+    best = {}
+    for lk, up in ((0.8, 0), (0.95, 0), (1.0, 0), (0.75, 0.12), (0.87, 0.12)):
+        L = H * lk
+        for ck in (0.27, 0.35, 0.43):
+            for a in (0.1, 0.35, 0.7, 1.2):
+                c = L * ck
+                sl = min(0.95 * L, max(0.3 * L, (W / 2 - 0.9 * c) / max(0.15, np.sin(a)))) if a > 0.5 else 0.85 * L
+                for x in (np.median(xs), (xs.max() + xs.min()) / 2):
+                    P = dict(x=float(x), y=float(top + up * H), collar=up * H + 0.01 * L, rot=0.0, neck=0.16 * L, neck_back=0.02 * L, shoulder=0.95 * c, slope=0.06 * L, chest=c, armpit=0.4 * L,
+                             hem=0.97 * c, length=L, sleeve=sl, elbow=0.2 * L, cuff=0.14 * L, a1l=a, a2l=a * .7, a1r=a, a2r=a * .7)
+                    v = iou(raster(P, small.shape), small) - hidden(P, small)
+                    if ck not in best or v > best[ck][0]:
+                        best[ck] = v, P
+    return [P for _, P in sorted(best.values(), key=lambda b: -b[0])[:2]]
+
+
+def fit(mask, points, seed=1, hold=0.02, even=0.01):
+    ys, xs = np.where(mask)
+    k = SIZE / (ys.max() - ys.min() + 1)
+    pad = 12
+    off = np.array([xs.min(), ys.min()]) - pad / k
+    h, w = SIZE + 2 * pad, int((xs.max() - xs.min() + 1) * k) + 2 * pad
+    small = cv2.warpAffine(mask.astype(np.uint8) * 255, np.float32([[k, 0, -off[0] * k], [0, k, -off[1] * k]]), (w, h), flags=cv2.INTER_AREA) > 127
+    P0 = from_points((np.asarray(points, float) - off) * k)
+    depth = P0.pop("front_depth")
+    first = iou(raster(P0, small.shape), small)
+    trusted = first >= 0.68 and sane(P0, P0["length"]) < 0.15
+    best = None
+    for P, d, h in ([(P0, depth, hold)] if trusted else []) + [(G, 0.12 * G["length"], 0.0) for G in generic(small)]:
+        r = polish(small, P, seed, h, even)
+        if best is None or r[0] < best[0] - (0.04 if h == 0 and trusted else 0):
+            best = (*r, d)
+        if best[0] < 0.1:  # по точкам уже село хорошо, запасной старт не нужен
+            break
+    _, score, P, depth = best
+    full = {n: (v if n.startswith("a1") or n.startswith("a2") or n == "rot" else v / k) for n, v in P.items()}
+    full["x"] += off[0]
+    full["y"] += off[1]
+    return dict(P=full, depth=depth / k, iou=score, iou_points=first, trusted=bool(trusted))
+
+
+def polish(small, P0, seed, hold, even):
+    """Подгонка от одного старта. Возвращает (оценку, совпадение, параметры)."""
+    L = P0["length"]
+    x0 = np.array([P0[n] for n in NAMES])
+    step = np.array([.04 * L, .04 * L, .05, .03 * L, .02 * L, .05 * L, .03 * L, .05 * L, .05 * L, .05 * L, .05 * L, .07 * L, .03 * L, .03 * L, .25, .25, .25, .25, .04 * L])
+    # насколько верим точкам: у горловины и подола сильнее, у подмышек слабее
+    trust = np.array([0, 0, 0, .9, .3, 2., .6, 1.5, .8, 1.2, 0, .15, .15, .3, 0, 0, 0, 0, .15])
+
+    def own(P):
+        return 1 - iou(raster(P, small.shape), small) + even * ((P["chest"] / P["hem"] - 1.05) / 0.12) ** 2 + 3 * sane(P, L) + hidden(P, small)
+
+    def cost(z):
+        return own(dict(zip(NAMES, x0 + z * step))) + hold * float(trust @ np.minimum(z * z, 9))
+
+    es = cma.CMAEvolutionStrategy(np.zeros(len(x0)), 0.6, dict(seed=seed, maxfevals=6000, verbose=-9, tolfun=1e-4, popsize=16))
+    es.optimize(cost)
+    P = dict(zip(NAMES, (x0 + es.result.xbest * step).tolist()))
+    return own(P), iou(raster(P, small.shape), small), P
+
+
+def measures(r):
+    """Размеры вещи в пикселях, как их снимают сантиметром."""
+    P = r["P"]
+    # Плечо шире груди не вязать прямым полотном: лишнее отдаём рукаву, размах вещи тот же.
+    # Где на самом деле идёт шов рукава, по силуэту не видно.
+    sh = min(P["shoulder"], P["chest"])
+    slope = P["slope"] * (sh - P["neck"]) / max(1e-6, P["shoulder"] - P["neck"])
+    extra = np.hypot(P["shoulder"] - sh, P["slope"] - slope)
+    return dict(length=P["length"], chest=2 * P["chest"], hem=2 * P["hem"], shoulders=2 * sh, neck=2 * P["neck"],
+                neck_depth=max(r["depth"], P["neck_back"]), neck_back=P["neck_back"], slope=slope, armhole=P["armpit"] - slope,
+                sleeve=P["sleeve"] + extra, cuff=P["cuff"], collar=P["collar"])

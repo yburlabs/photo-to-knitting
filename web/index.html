@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Вязание по фото</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M11 4l5 3 5-3 8 6-4 7-3-2v13H10V15l-3 2-4-7z' fill='%23136f63'/></svg>">
+<link rel="stylesheet" href="style.css"></head><body>
+<main id="app">
+  <section id="left">
+    <h1>Вязание по фото</h1>
+    <label id="drop" class="drop"><input id="file" type="file" accept="image/*"><b>Выбрать фото</b><span>Вещь целиком, разложена на полу, снята сверху</span></label>
+    <div id="work" hidden>
+      <div id="stage"><img id="img" alt="Фото вещи"><svg id="over" aria-hidden="true"></svg></div>
+      <p id="say" role="status"></p>
+      <div class="bar">
+        <button id="more" aria-pressed="true">Добавить кусок</button><button id="less" aria-pressed="false">Убрать лишнее</button>
+        <button id="undo">Отменить тап</button><button id="turn">Повернуть</button><button id="other">Другое фото</button>
+      </div>
+      <ul class="legend" id="legend" hidden><li><i class="l1"></i>вырезанная вещь</li><li><i class="l2"></i>выкройка по схеме</li></ul>
+    </div>
+  </section>
+  <section id="right" hidden>
+    <div id="sizebox">
+      <h2>Размер</h2>
+      <p>Измерьте вещь сантиметром в одном месте, остальное посчитается по фото. Длину мерьте от плеча у самой горловины до низа.</p>
+      <div class="grid two">
+        <label><span>Что измерили</span><select id="what"><option value="length">Длина от шеи до низа</option><option value="chest">Ширина под мышками</option><option value="sleeve">Рукав от плеча до края</option></select></label>
+        <label><span>Сколько, см</span><input id="real" type="number" inputmode="decimal" step="0.5" min="10" max="150" placeholder="например, 62"></label>
+      </div>
+      <h3>Плотность по образцу</h3>
+      <p>Свяжите квадратик 12 × 12 см, отпарьте и посчитайте в середине.</p>
+      <div class="grid three">
+        <label><span>Петель в 10 см</span><input id="gs" type="number" inputmode="decimal" step="0.5" min="5" max="50"></label>
+        <label><span>Рядов в 10 см</span><input id="gr" type="number" inputmode="decimal" step="0.5" min="5" max="70"></label>
+        <label><span>Чем вяжем</span><select id="how"><option value="knit">Спицы</option><option value="hook">Крючок</option></select></label>
+      </div>
+      <details><summary>Мерки, см</summary><p>Сняты с фото. Исправьте, если измерили точнее.</p><div class="grid three" id="dims"></div><button id="reset">Вернуть с фото</button></details>
+      <div id="msg" role="status"></div>
+    </div>
+  </section>
+  <section id="result" hidden>
+    <h2>Выкройка</h2>
+    <p>Размеры готовых деталей в сантиметрах, без швов. Крой один: перед и спинка цельные, рукав прямой, пройма с подрезом. Кардиган тоже посчитается как цельный свитер.</p>
+    <div id="pcs"></div>
+    <div class="head"><h2 id="pname"></h2><div class="bar" id="parts" role="group" aria-label="Детали"></div></div>
+    <div class="cols">
+      <div><div class="bar zoom"><button id="zo" aria-label="Мельче">−</button><button id="zi" aria-label="Крупнее">+</button><span>Нажмите на ряд, чтобы отметить до него</span></div>
+        <div class="box" id="cbox"><canvas id="chart" role="img" aria-label="Схема детали по клеткам"></canvas></div></div>
+      <div class="box" id="rbox" tabindex="0" aria-label="Ряды"><ol id="rows"></ol></div>
+    </div>
+    <h2>Сборка</h2>
+    <ol class="steps" id="steps"></ol>
+    <button id="print">Напечатать эту деталь</button>
+  </section>
+</main>
+<div class="now" id="nowbar" hidden><p id="now" aria-live="polite"></p><button id="back">Назад</button><button id="ok">Готово</button></div>
+<script src="pattern.js"></script><script src="app.js"></script></body></html>
