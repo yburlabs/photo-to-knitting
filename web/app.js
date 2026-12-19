@@ -53,7 +53,7 @@ async function cut() {
     S.contour = r.contour; S.box = r.box; overlay(); say('Снимаю мерки…');
     S.fit = await api('fit/' + pid + (S.cut === 'none' ? '?bare=1' : ''), { method: 'POST' });
     const side = { top: 'сверху', bottom: 'снизу', left: 'слева', right: 'справа' }, c = S.fit.cropped;
-    if (c.length) say(`Вещь обрезана краем кадра ${c.map(x => side[x]).join(' и ')}: мерки там неверные`, true);
+    if (c.length) say(`Вещь обрезана краем кадра ${c.map(x => side[x]).join(', ')}: мерки там неверные`, true);
     else if (S.fit.iou < .92) say('Форма сложная, выкройка села неточно. Впишите размер и сравните пунктир с вещью, потом поправьте мерки', true);
     else say('Контур готов. Если обведено не то, нажмите «Обвести рамкой». Если всё верно, впишите размер');
   });
@@ -214,7 +214,7 @@ function pieces() {
   const [r, gg, b] = yarn(); document.documentElement.style.setProperty('--yarn', `rgb(${r},${gg},${b})`);
 }
 // совсем чёрную пряжу высветляем, иначе сетки не видно
-const yarn = () => { const c = Z ? Z.colors[0] : S.fit.color, l = c[0] * .3 + c[1] * .59 + c[2] * .11; return l < 70 ? c.map(v => Math.round(v * .6 + 55)) : c; };
+const yarn = () => { if (Z) return Z.colors[0]; const c = S.fit.color, l = c[0] * .3 + c[1] * .59 + c[2] * .11; return l < 70 ? c.map(v => Math.round(v * .6 + 55)) : c; };
 const hook = () => S.how === 'hook';
 function steps() {
   const n = k => `${k} ${hook() ? pl(k, 'столбик', 'столбика', 'столбиков') : pl(k)}`, rib = hook() ? 'столбиками без накида' : 'резинкой 1×1', end = hook() ? '' : ', закройте свободно';

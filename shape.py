@@ -24,7 +24,8 @@ def from_short(p):
     return out
 
 
-def outline(P, raglan=False):
+def outline(P, seam=None):
+    """Многоугольники корпуса и рукавов. seam: где рукав начинается на плече, если не у его края (у реглана это горловина)."""
     c, s = np.cos(P["rot"]), np.sin(P["rot"])
     R = np.array([[c, s], [-s, c]])
     o = np.array([P["x"], P["y"]])
@@ -37,8 +38,9 @@ def outline(P, raglan=False):
     neck = [(n * k, P["neck_back"] * (1 - k * k)) for k in t]
     up = P["collar"]  # высокий ворот: столбик над горловиной
     body = [(n, -up)] + right + [(-x, y) for x, y in right[::-1]] + [(-n, -up)] + [(x, y - up) for x, y in neck]
-    if raglan:  # плечо целиком уходит в рукав
-        body = [q for q in body if q not in ((sh, P["slope"]), (-sh, P["slope"]))]
+    if seam:  # часть плеча уходит в рукав
+        x, y = seam
+        body = [{(sh, P["slope"]): (x, y), (-sh, P["slope"]): (-x, y)}.get(q, q) for q in body]
     out = [np.array(body)]
     if P["sleeve"] <= 0:  # без рукавов
         return [q @ R + o for q in out]
@@ -53,7 +55,7 @@ def outline(P, raglan=False):
         m = n1 + n2
         m = m / (np.hypot(*m) + 1e-9)
         arm = [S, E, W, W - n2 * P["cuff"], E - m * P["elbow"], A]
-        out.append(np.array(([np.array([g * n, 0])] if raglan else []) + arm))
+        out.append(np.array(([np.array([g * seam[0], seam[1]])] if seam else []) + arm))
     return [q @ R + o for q in out]
 
 

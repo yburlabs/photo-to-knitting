@@ -45,7 +45,7 @@
   // Полосы: у ряда один цвет, полоса не уже двух рядов
   function stripes(c) {
     c = c.slice(); const first = c.find(v => v >= 0) ?? 0; c.forEach((v, i) => { if (v < 0) c[i] = i ? c[i - 1] : first; });
-    for (let i = 0; i < c.length;) { let j = i; while (j < c.length && c[j] === c[i]) j++; if (j - i < 2 && i) for (let k = i; k < j; k++) c[k] = c[i - 1]; i = j; }
+    for (let i = 0; i < c.length;) { let j = i; while (j < c.length && c[j] === c[i]) j++; if (j - i < 2 && c.length > j) for (let k = i; k < j; k++) c[k] = i ? c[i - 1] : c[j]; i = j; }
     return c;
   }
 

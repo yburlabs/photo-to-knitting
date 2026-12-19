@@ -2,7 +2,9 @@
 
 Photo of a sweater in, flat knitting pattern with rows out. Everything runs on your own computer, photos are not uploaded anywhere. The interface is in Russian.
 
-![The page: a cardigan photo with the pattern drawn over it, sizes and cut on the right](docs/page.jpg)
+![The page: a striped sweater with the pattern drawn over it, sizes, cut and colours on the right](docs/page.jpg)
+
+![The front as a colour chart taken from the photo, with the rows next to it](docs/chart.jpg)
 
 ## Run
 
@@ -21,10 +23,14 @@ To use it from a phone on the same Wi-Fi, run `uv run server.py --lan` and open 
 ## Use
 
 1. Lay the garment flat, sleeves away from the body, and take the photo from above with the whole garment in the frame.
-2. Tap the garment. Add or remove pieces with more taps if the outline is wrong.
-3. Type one real measurement in centimetres and the gauge of your swatch.
-4. Choose the cut: straight or raglan sleeve, solid front or cardigan, round or V neck. The outline cannot show these. For a deep neckline, tap its lowest point.
-5. Compare the blue dashed pattern with the photo, correct the sizes, and knit row by row. Progress is kept in the browser.
+2. The program outlines the garment by itself. If it picked something else, draw a frame around the garment. Taps add or remove pieces.
+3. Type one real measurement in centimetres and the gauge of your swatch. Optional: the weight of a 10 × 10 cm square for the amount of yarn, and another width if you want a different size.
+4. Choose the cut. The outline cannot show it:
+   - sleeve: straight, raglan, set-in, or none;
+   - front: solid or cardigan;
+   - neck: round or V. For a deep neckline, tap its lowest point.
+5. Choose the colours: one colour, stripes, or a stitch-by-stitch picture from the photo, 2 to 6 colours.
+6. Compare the blue dashed pattern with the photo, correct the sizes, and knit row by row. Progress is kept in the browser.
 
 Knitting needles and single crochet are supported.
 
@@ -32,9 +38,10 @@ Knitting needles and single crochet are supported.
 
 | Step | File | What does it |
 |---|---|---|
-| Cut the garment out | `server.py` | SAM (ViT-B), one tap |
-| Find 33 points | `server.py` | HRNet from [GarmentIQ](https://github.com/lygitdata/GarmentIQ) |
+| Cut the garment out | `server.py` | GrabCut finds a rough frame, SAM (ViT-B) is asked in several ways, the most garment-like answer wins |
+| Find the key points | `server.py` | HRNet from [GarmentIQ](https://github.com/lygitdata/GarmentIQ), read both as a long and as a short sleeve |
 | Measure | `fit.py`, `shape.py` | CMA-ES moves the sizes of a flat sweater until it matches the outline |
+| Take the colours | `shape.py`, `web/color.js` | The photo is flattened onto the pieces, colours are grouped, crooked stripes are straightened |
 | Count stitches and rows | `web/pattern.js` | Plain arithmetic, then an independent recount of every row and seam |
 | Show the pattern | `web/app.js` | Pieces, chart, rows, and the pattern drawn back over the photo |
 
@@ -42,27 +49,30 @@ No language model is involved.
 
 ## How well it works
 
-- Drawn sweaters with known sizes: median error 0.5% for length, 1.2% for chest, 0.8% for sleeve (`tests/test_fit.py`, 16 sweaters).
-- 23 real garments, front and back views: the shape is right on all 23 fronts and 20 of 23 backs. It fails when sleeves are pressed against the body or the frame cuts the garment.
-- The same garment measured from the front and from the back differs by 2% in length, 4% in sleeve, 6% in chest, 10% in armhole and 20% in cuff. Check armhole and cuff with a tape.
-- 90 of 96 test taps on 8 garments found the whole garment with the first tap. When a tap catches only a small part, the program retries with nearby points of the same colour.
-- Stitch counts: 80,000 random size sets over 8 cuts. Every pattern it produced adds up; sizes that cannot be knitted are refused with a reason.
+- Outline without any help: right on 39 of 42 photos. With a frame drawn by hand: 54 of 54 tries on 18 garments, frames up to a quarter too loose.
+- Drawn sweaters with known sizes: median error 0.6% for length, 1.4% for chest, 1.0% for sleeve (`tests/test_fit.py`, 16 sweaters).
+- 23 real sweaters, front and back views: the shape is right on all 23 fronts and 21 of 23 backs. It fails when sleeves are pressed against the body or the frame cuts the garment.
+- The same garment measured from the front and from the back differs by 3% in length, 4% in sleeve, 5% in chest, 13% in armhole and cuff. Check armhole and cuff with a tape.
+- Stitch counts: 160,000 random size sets over 16 cuts. Every pattern it produced adds up; sizes that cannot be knitted are refused with a reason.
 
 Nobody has knitted from these patterns yet. Start with a swatch.
 
 ## Not supported
 
-Photos of a garment on a person, reading stitches from the photo, short sleeves, round yokes, set-in sleeves with a cap, balloon sleeves, cables and colour work.
+Photos of a garment on a person, reading stitches from the photo, round yokes, balloon sleeves, cables and lace. The back of a picture garment is plain: one photo does not show it.
 
 ## Test
 
 ```
 node tests/pattern.test.js
+node tests/color.test.js
 uv run --no-project --with pytest --with numpy --with opencv-python-headless --with cma pytest tests
 uvx ruff check .
 ```
 
 ## Credits
+
+Other sizes follow the [Craft Yarn Council](https://www.craftyarncouncil.com/standards/woman-size) tables for women.
 
 Garments in the screenshot and in the tests above come from the [Clothing Dataset for Second-Hand Fashion](https://zenodo.org/records/13788681), CC BY 4.0.
 

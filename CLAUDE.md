@@ -11,5 +11,6 @@ Personal tool, no commerce. Keep it small: no accounts, no database, no build st
 Work is done when these pass:
 
     node tests/pattern.test.js
+    node tests/color.test.js
     uv run --no-project --with pytest --with numpy --with opencv-python-headless --with cma pytest tests
     uvx ruff check .

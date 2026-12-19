@@ -114,7 +114,7 @@
     // Если с заданной шириной рукава не выходит, берём ближайшую подходящую
     function fitCap() {
       const ask = c1; let best = null;
-      for (let d = 0; d <= ask * .25; d += 2) for (const c of d ? [ask - d, ask + d] : [ask]) { const b = capFor(c); if (b && Math.abs(b.diff) <= 1.5) { c1 = c; if (d) warn.push(`Ширина рукава вверху ${(c / s / 2).toFixed(1).replace('.', ',')} см вместо ${String(m.upper).replace('.', ',')}: так окат совпадёт с проймой`); return b; } if (b && (!best || Math.abs(b.diff) < Math.abs(best[0].diff))) best = [b, c]; }
+      for (let d = 0; d <= ask * .25; d += 2) for (const c of d ? [ask - d, ask + d] : [ask]) { const b = capFor(c); if (b && Math.abs(b.diff) <= 1.5) { c1 = c; if (d / s / 2 > .6) warn.push(`Ширина рукава вверху ${(c / s / 2).toFixed(1).replace('.', ',')} см вместо ${String(m.upper).replace('.', ',')}: так окат совпадёт с проймой`); return b; } if (b && (!best || Math.abs(b.diff) < Math.abs(best[0].diff))) best = [b, c]; }
       if (!best) { err.push('Окат не получается: проверьте ширину рукава вверху и глубину проймы'); return null; }
       c1 = best[1]; warn.push(`Окат ${best[0].diff > 0 ? 'длиннее' : 'короче'} проймы на ${Math.round(Math.abs(best[0].diff))} см: проверьте глубину проймы и плечи`); return best[0];
     }

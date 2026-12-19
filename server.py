@@ -110,13 +110,18 @@ def analyse(rgb, mask, bare=False):
     return dict(P=r["P"], iou=r["iou"], kind=r["kind"], px=px, tex=[webp(t) for t in tex], ext=ext, cropped=[k for k, v in edges.items() if v], color=med)
 
 
-def redraw(P, px):
-    """Та же поза, но размеры взяты из готовой схемы."""
+def redraw(P, px, raglan=False):
+    """Та же поза, но размеры взяты из готовой схемы. Возвращает параметры и точку, где пришит рукав."""
     Q = dict(P)
-    Q.update(neck=px["neck"] / 2, neck_back=px["neck_back"], shoulder=px["shoulders"] / 2, slope=px["slope"], chest=px["chest"] / 2,
-             armpit=px["armhole"] + px["slope"], hem=px["hem"] / 2, length=px["length"], sleeve=px["sleeve"], cuff=px["cuff"],
+    inner = (px["neck"] / 2, 0.0) if raglan else (px["shoulders"] / 2, px["slope"])
+    # рукав лежит как на фото, даже если шов по схеме ближе к шее
+    edge = max(inner[0], P["shoulder"] * px["chest"] / 2 / P["chest"])
+    slope = P["slope"] if edge > inner[0] else inner[1]
+    shift = float(np.hypot(edge - px["shoulders"] / 2, slope - px["slope"]))
+    Q.update(neck=px["neck"] / 2, neck_back=px["neck_back"], shoulder=edge, slope=slope, chest=px["chest"] / 2,
+             armpit=px["armhole"] + px["slope"], hem=px["hem"] / 2, length=px["length"], sleeve=max(0.0, px["sleeve"] - shift), cuff=px["cuff"],
              elbow=(px["upper"] + px["cuff"]) / 2)
-    return Q
+    return Q, inner if edge > inner[0] + 1 else None
 
 
 app = FastAPI()
@@ -262,8 +267,8 @@ def measure(key: str, bare: bool = False):
 
 @app.post("/api/outline")
 def draw(d: Draw):
-    Q = redraw(d.P, d.px)
-    return dict(parts=[q.round(1).tolist() for q in outline(Q, d.raglan)], neck=front_neck(Q, d.px["neck_depth"], d.vee).round(1).tolist())
+    Q, seam = redraw(d.P, d.px, d.raglan)
+    return dict(parts=[q.round(1).tolist() for q in outline(Q, seam)], neck=front_neck(Q, d.px["neck_depth"], d.vee).round(1).tolist())
 
 
 app.mount("/", StaticFiles(directory=ROOT / "web", html=True))
