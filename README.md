@@ -13,7 +13,7 @@ When the garment is knitted in stockinette and the stitches are visible, the pro
 - On drawn fabric of 70 × 96 stitches, turned by up to 18° and tilted by up to 30°, the count is within one stitch.
 - On the one real close-up tried, the straight lines of the garment stay within 3 rows of 118, and two independent readings of the half width give 38.6 and 39.6 stitches.
 - Sleeves outside the frame cannot be measured. Their length is taken from the arm length of the chosen size.
-- Small lettering comes out readable, not perfect. Fix single stitches with the pencil on the chart.
+- Embroidered lettering is read stitch by stitch: cells are V-shaped like the stitches, the edge of a thread is where its colour is halfway to the yarn around it, and the grid may drift along the row. On drawn fabric with waves, shade and seven letters, all 3,600 stitches are right (`tests/color.test.js`). Single stitches can be fixed with the pencil on the chart.
 - Photos where the stitches are too small are refused, not guessed.
 
 ## Run
@@ -26,7 +26,7 @@ cd photo-to-knitting
 uv run server.py
 ```
 
-The first start downloads the libraries and two models (about 630 MB). Then open http://localhost:8765.
+The first start downloads the libraries and two models (about 630 MB). Then open http://localhost:8765. Reading a photo takes almost 6 GB of memory for a moment, about 2.5 GB after that.
 
 To use it from a phone on the same Wi-Fi, run `uv run server.py --lan` and open the printed address. Anyone on that network can then open the page.
 

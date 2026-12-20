@@ -96,7 +96,7 @@ const unknit = () => { const f = S.flat; Object.assign(S, { img: f.img, taps: f.
 $('knit').onclick = () => { if (!busy) S.flat ? unknit() : knit(); };
 // Точки на развёрнутой вещи: двигаем правую половину, левая повторяет
 const spots = () => { const P = S.fit.P, d = S.fit.depth; return { neck: [P.x + P.neck, P.y], shoulder: [P.x + P.shoulder, P.y + P.slope], chest: [P.x + P.chest, P.y + P.armpit], hem: [P.x + P.hem, P.y + P.length], depth: [P.x, P.y + d], rib: [P.x + P.hem / 2, P.y + P.length - S.flat.rib], axis: [P.x, P.y + P.length * .6] }; };
-let held = null;
+let held = null, web = {};
 function pull(k, x, y) {
   const P = S.fit.P, f = S.fit, c = S.flat.stitch, wide = Math.max(4 * c, x - P.x), st = v => { const n = Math.round(v / c); return `${n} ${pl(n, 'петля', 'петли', 'петель')}`; };
   if (k === 'neck') { const d = Math.min(y - P.y, f.depth - 2 * c); P.neck = Math.min(wide, P.shoulder - 2 * c); P.y += d; P.slope = Math.max(0, P.slope - d); P.armpit -= d; P.length -= d; f.depth -= d; }
@@ -276,17 +276,9 @@ function colorize() {
     // плотность почти как у вещи: считаем петлями и рядами, а не сантиметрами, иначе к низу набегает лишний ряд
     // рисунок переносим петля в петлю от середины вещи, в другом размере меняется только фон вокруг. С совсем другой пряжей держим его размер в сантиметрах
     const { stitch, row } = S.flat, T0 = S.fit.px.length / row, like = suit(), near = [10 * s / like[0], 10 * q / like[1]], [rs, rr] = near.every(v => Math.abs(v - 1) < .2) ? [1, 1] : near;
-    const put = (dx, dy) => (u, v) => [.5 + (u * s / rs + dx) * stitch / 2 / half, (T0 * .45 + (v * q - K.T * .45) / rr + dy) / T0], im = tex[0], mess = (f, y) => {
-      let t = 0; for (let x = -K.W * .35; x < K.W * .35; x++) { const c = [[-.34, -.2], [0, -.2], [.34, -.2], [-.34, .2], [0, .2], [.34, .2]].map(([i, j]) => { const [a, b] = f((Math.round(x) + i) / s, (y + .5 + j) / q), p = 4 * (Math.round(b * im.height) * im.width + Math.round(a * im.width)); return [im.data[p] - im.data[p + 1], im.data[p + 1] - im.data[p + 2]]; }); for (const z of [0, 1]) { const w = Math.max(...c.map(v => v[z])) - Math.min(...c.map(v => v[z])); if (w > 60) t += Math.min(160, w); } } return t; };
-    // у вышитой надписи и ввязанного рисунка сетка сдвинута по-разному: подбираем сдвиг для каждой полосы рисунка отдельно
-    const moves = []; for (let i = -5; i < 5; i++) for (let j = -5; j < 6; j++) moves.push(put(i / 10, j / 10));
-    const cost = Array.from({ length: K.T }, (_, y) => y < K.T * .06 || y > K.T * .9 ? null : moves.map(f => mess(f, y))), busyRow = cost.map(c => !!c && Math.min(...c) > 300), plan = Array(K.T).fill(put(0, 0));
-    for (let y = 0; y < K.T;) { if (!busyRow[y]) { y++; continue; } let e = y; while (e < K.T && (busyRow[e] || busyRow[e + 1] || busyRow[e + 2])) e++;
-      let best = [Infinity]; moves.forEach((f, k) => { let t = 0; for (let r = y; r < e; r++) t += cost[r] ? cost[r][k] : 0; if (t < best[0]) best = [t, f]; }); for (let r = Math.max(0, y - 2); r < Math.min(K.T, e + 2); r++) plan[r] = best[1]; y = e + 1; }
-    const same = Color.kin(Color.lab(S.fit.color)), spots = [-.4, -.2, 0, .2, .4];
-    body = (u, v) => { const f = plan[Math.max(0, Math.min(K.T - 1, Math.floor(v * q)))], a = [];
-      for (const i of spots) for (const j of spots) { const [x, y] = f(u + i / s, v + j / q), X = Math.round(x * im.width - .5), Y = Math.round(y * im.height - .5), p = 4 * (Y * im.width + X); if (X >= 0 && Y >= 0 && X < im.width && Y < im.height && im.data[p + 3] > 200) a.push([im.data[p], im.data[p + 1], im.data[p + 2]]); }
-      return a.length > 8 ? Color.cell(a, same) : null; };
+    const im = tex[0], key = [K.W, K.T, rs, rr].join(); if (web.of !== im || Object.keys(web).length > 5) web = { of: im }; // поиск сетки долгий, для той же вещи и размера берём готовый
+    const pick = web[key] ||= Color.stitches(im, S.fit.color, { W: K.W, T: K.T, stitch: stitch / 2 / half * im.width, row: im.height / T0, rs, rr });
+    body = (u, v) => pick(u * s, v * q);
   }
   for (const n of ['front', 'left', 'right']) if (K.parts[n]) { parts[n] = grid(K.parts[n], body, K.T); if (S.flat) parts[n] = Color.settle(parts[n]); }
   if (S.motif === 'stripes') { // полосы берём с переда: спинка такая же, рукав совпадает с корпусом у подмышки
@@ -298,7 +290,7 @@ function colorize() {
   }
   const wide = Math.max(S.fit.px.upper, S.fit.px.puff) * 1.15, grow = chest / (S.fit.px.chest / k);
   if (K.parts.sleeve) for (const n of [1, 2]) parts['s' + n] = grid(K.parts.sleeve, (u, v) => look(tex[n], Math.abs(u) / grow * k / wide, (seam + v) / (seam + K.L / q)), K.L);
-  const z = Color.paint(parts, S.motif, +S.colors || 16); // резинка снизу одного цвета: там на фото только тени подворота
+  const z = Color.paint(parts, S.motif, +S.colors || 20); // резинка снизу одного цвета: там на фото только тени подворота
   if (z && S.flat) { const r = z.cells.front || z.cells.left, at = K.rib + 1; z.cramped = [at, at + 1].some(i => r[i]?.filter(Boolean).length > 2) || r.filter((c, i) => i > at && (c[K.parts[z.cells.front ? 'front' : 'left'].rows[i].seg[0][0]] > 0)).length > 3; }
   if (z) for (const [n, rows] of Object.entries(z.cells)) { const P = part(n), k = P.rows.filter(r => r.rib).length, c = {}; rows.slice(0, k).flat().forEach(v => { c[v] = (c[v] || 0) + 1; }); const main = +Object.entries(c).sort((a, b) => b[1] - a[1])[0][0]; for (let i = 0; i < k; i++) rows[i].fill(main); }
   return z;
@@ -316,7 +308,7 @@ function pens() {
   $('pens').innerHTML = '<span>Карандаш:</span>' + Z.colors.map((c, i) => `<button data-c="${i}" aria-pressed="${pen === i}" aria-label="Цвет ${LETTERS[i]}">${chip(i)}</button>`).join('') + `<button data-c="" aria-pressed="${pen === null}">Отмечать ряды</button>`;
 }
 $('pens').onclick = e => { const b = e.target.closest('[data-c]'); if (b) { pen = b.dataset.c === '' ? null : +b.dataset.c; pens(); } };
-const LETTERS = 'АБВГДЕЖЗИКЛМНПРС', rgb = c => `rgb(${c.join()})`, onto = c => c[0] * .3 + c[1] * .59 + c[2] * .11 > 130 ? '#000' : '#fff';
+const LETTERS = 'АБВГДЕЖЗИКЛМНПРСТУФЭ', rgb = c => `rgb(${c.join()})`, onto = c => c[0] * .3 + c[1] * .59 + c[2] * .11 > 130 ? '#000' : '#fff';
 const chip = i => `<i class="y" style="background:${rgb(Z.colors[i])};color:${onto(Z.colors[i])}">${LETTERS[i]}</i>`;
 // ряд словами: цвета в том порядке, в каком вяжут (лицевой ряд справа налево)
 function rowHTML(P, i, key) {

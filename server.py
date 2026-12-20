@@ -66,7 +66,7 @@ class Models:
         return self.detect("long sleeve top", crop) + [x0, y0], from_short(self.detect("short sleeve top", crop) + [x0, y0])
 
 
-_models, _lock = None, threading.Lock()
+_models, _lock, _turn = None, threading.Lock(), threading.Lock()
 
 
 def models():
@@ -232,7 +232,9 @@ def photo(file: UploadFile = File(...)):
 
 def keep(img, cropped=()):
     key = uuid.uuid4().hex
-    photos[key] = dict(rgb=np.array(img), sam=models().sam.prepare_image(img), mask=None, cropped=cropped)
+    with _turn:  # SAM на миг занимает почти 6 ГБ, два фото сразу могут не поместиться
+        code = models().sam.prepare_image(img)
+    photos[key] = dict(rgb=np.array(img), sam=code, mask=None, cropped=cropped)
     while len(photos) > 3:
         photos.popitem(last=False)
     return key
