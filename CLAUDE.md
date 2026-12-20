@@ -16,5 +16,5 @@ Work is done when these pass:
     node tests/knitter.test.js
     node tests/published.test.js
     node tests/color.test.js
-    uv run --no-project --with pytest --with numpy --with opencv-python-headless --with cma pytest tests
+    uv run --no-project --with pytest --with numpy --with opencv-python-headless --with cma --with scipy pytest tests
     uvx ruff check .

@@ -1,6 +1,6 @@
 // «Вязальщица»: читает только слова рядов, как человек, и вяжет по ним. Внутренних чисел расчёта не видит.
 // Потом сравниваем связанное со схемой на экране и с размерами в сантиметрах, которые просили.
-const { calc, rowText } = require('../web/pattern.js');
+const { calc, rowText, stops } = require('../web/pattern.js');
 const N = '(\\d+) (?:пет(?:л|ел)\\S*|столбик\\S*)', re = s => new RegExp('^' + s + '$');
 const WORDS = [
   [re(`набрать ${N}, резинка 1×1`), (k, [n]) => k.cast(n)], [re(`цепочка (\\d+), провязать ${N} без накида`), (k, [c, n]) => { if (c !== n + 1) throw Error('цепочка не на петлю длиннее'); k.cast(n); }],
@@ -46,7 +46,7 @@ function knit(texts, half, ring) {
 const width = r => r.at(-1)[1] - r[0][0];
 module.exports = { knit };
 if (require.main === module) {
-  let z = 11, failed = 0; const rnd = () => (z = z * 16807 % 2147483647) / 2147483647, u = (a, b) => a + (b - a) * rnd(), pick = a => a[Math.floor(rnd() * a.length)], far = {};
+  let z = 11, failed = 0; const rnd = () => (z = z * 16807 % 2147483647) / 2147483647, u = (a, b) => a + (b - a) * rnd(), pick = a => a[Math.floor(rnd() * a.length)], far = {}; let seen = 0;
   for (const cut of ['drop', 'raglan', 'setin', 'none', 'yoke']) for (const front of ['solid', 'open']) for (const neckline of ['round', 'v']) for (const how of ['knit', 'hook']) {
     let ok = 0; const bad = [];
     for (let n = 0; n < 400; n++) {
@@ -61,7 +61,8 @@ if (require.main === module) {
             const on = p => { const r = got[p].at(-1); return r.reduce((t, [a, b]) => t + b - a, 0); }, names = { спинка: 'back', рукав: 'sleeve', перед: 'front' };
             for (const [name, t] of k.parts) { const p = names[name] || (got.left ? 'left' : 'front'), want = names[name] ? on(p) : got.left ? on('left') : on('front') / 2; if (want !== t) throw Error(`кокетка: ${name} ${t}, а на спице ${want}`); }
             if (k.path) { const full = rows[0], mid = k.parts.slice(0, k.parts.findIndex(p => p[0] === 'спинка')).reduce((t, p) => t + p[1], 0) + 5, count = Array(full).fill(0); for (const [a, b] of k.path) for (let x = a; x < b; x++) count[(x % full + full) % full]++; lift = count[mid]; let s = 0; for (const [name, t] of k.parts) { if (name === 'спинка' && count.slice(s, s + t).some(v => v !== 2 * P.pairs + (front === 'open' ? 1 : 0))) throw Error('укороченные ряды не накрыли спинку'); s += t; } }
-          } else { const o = P.rows[0].seg[0][0]; rows.forEach((r, i) => { if (JSON.stringify(r.map(v => v.map(x => x + o))) !== JSON.stringify(P.rows[i].seg)) throw Error(`${id}, ряд ${i + 1}: связано ${JSON.stringify(r)}, на схеме ${JSON.stringify(P.rows[i].seg)} со сдвигом ${o}`); }); }
+          } else { for (const [i, v] of Object.entries(stops(P, c))) { seen++; if (Math.abs(width(rows[i]) / c.s - v.width) > 1e-9 || Math.abs((+i + 1) / c.q - v.height) > 1e-9) throw Error(`${id}: на остановке ${+i + 1} размер не тот`); }
+            const o = P.rows[0].seg[0][0]; rows.forEach((r, i) => { if (JSON.stringify(r.map(v => v.map(x => x + o))) !== JSON.stringify(P.rows[i].seg)) throw Error(`${id}, ряд ${i + 1}: связано ${JSON.stringify(r)}, на схеме ${JSON.stringify(P.rows[i].seg)} со сдвигом ${o}`); }); }
         }
         // связанное — обратно в сантиметры
         const { s, q } = c, cm = { length: (got.back.length + (got.yoke ? c.parts.yoke.rows.filter(r => !r.short).length + lift + c.parts.yoke.low : 0)) / q, chest: width(got.back[c.A - 2]) / s, hem: width(got.back[0]) / s };
@@ -73,5 +74,6 @@ if (require.main === module) {
     if (bad.length || ok < 100) { failed = 1; console.log(cut, front, neckline, how, { ok, bad: bad.length }, bad.slice(0, 2)); }
   }
   console.log('вязальщица по словам: наибольшее расхождение, петель или рядов', JSON.stringify(Object.fromEntries(Object.entries(far).map(([k, v]) => [k, +v.toFixed(2)]))));
+  if (seen < 10000) { failed = 1; console.log('мало остановок для измерения', seen); }
   process.exit(failed);
 }

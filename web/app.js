@@ -1,11 +1,11 @@
-const $ = i => document.getElementById(i), { calc, check, back, rowText, sum, pl, grade } = Pattern;
+const $ = i => document.getElementById(i), { calc, check, back, rowText, stops, sum, pl, grade } = Pattern;
 const DIMS = { length: ['Длина', 25, 110], chest: ['Ширина под мышками', 20, 95], hem: ['Ширина низа', 20, 110], shoulders: ['Плечи, от края до края', 18, 95], neck: ['Ширина горловины', 8, 40], neck_depth: ['Горловина спереди, глубина', 1, 60], neck_back: ['Горловина сзади, глубина', 0, 8], slope: ['Скос плеча', 0, 12], armhole: ['Глубина проймы', 8, 45], sleeve: ['Рукав', 4, 80], upper: ['Ширина рукава вверху', 6, 45], cuff: ['Ширина манжеты', 4, 30], puff: ['Ширина рукава над манжетой', 4, 50], rib: ['Высота резинки', 0.5, 15], collar: ['Высота ворота', 1, 30], band: ['Ширина планки', 1, 10] };
 const SHAPES = { cut: 'drop', front: 'solid', neckline: 'round', motif: 'none', colors: '2', gram: '', target: '' }, KEY = 'vyaz-4';
 const FRONTS = { front: 'Перед', left: 'Левая полочка', right: 'Правая полочка' };
 const list = () => [...Object.keys(FRONTS).filter(k => K.parts[k]).map(k => [k, FRONTS[k]]), ['back', 'Спинка'], ...(K.parts.sleeve ? [['s1', 'Рукав 1'], ['s2', 'Рукав 2']] : []), ...(K.yoke ? [['yoke', 'Кокетка']] : [])];
 // мерка нужна только некоторым кроям
 const used = k => S.cut === 'none' && ['sleeve', 'cuff', 'puff', 'upper'].includes(k) ? false : k === 'upper' ? S.cut !== 'drop' : k === 'band' ? S.front === 'open' : k === 'collar' ? !(S.front === 'open' && S.neckline === 'v') : true;
-const fresh = () => ({ img: null, taps: [], box: null, cm: 0, focal: 0, contour: null, fit: null, what: 'length', real: '', gs: 20, gr: 28, how: 'knit', ...SHAPES, own: {}, p: 'front', done: {} });
+const fresh = () => ({ img: null, taps: [], box: null, cm: 0, focal: 0, contour: null, fit: null, what: 'length', real: '', gs: 20, gr: 28, how: 'knit', ...SHAPES, own: {}, tape: {}, swatch: '', p: 'front', done: {} });
 let S = fresh(), K = null, Z = null, tex = null, pid = null, sign = 1, busy = false, zoom = 0, turnNo = 0;
 try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.img) S = { ...S, ...o }; } catch { }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } }
@@ -144,6 +144,14 @@ function fromPhoto() {
   if (S.target !== '' && +S.target >= 20 && +S.target <= 95) { const g = grade(m, +S.target); for (const k in g) m[k] = Math.round(g[k] * 2) / 2; }
   return m;
 }
+// Пока главные мерки не сняты сантиметром, а образец не связан, схема остаётся черновиком
+const TAPE = ['length', 'chest', 'hem', 'shoulders', 'neck', 'armhole', 'upper', 'sleeve', 'cuff'], gauge = () => [S.gs, S.gr, S.how].join('/');
+const unsure = m => TAPE.filter(k => used(k) && !(num(S.tape[k]) && +S.tape[k] === +m[k])).length + (S.swatch === gauge() ? 0 : 1);
+function gate(m) {
+  for (const k of TAPE) { const e = $('t_' + k); e.parentElement.hidden = !used(k); e.placeholder = `с фото ${String(m[k]).replace('.', ',')}`; if (document.activeElement !== e) e.value = num(S.tape[k]) && +S.tape[k] === +m[k] ? S.tape[k] : ''; }
+  $('swatch').checked = S.swatch === gauge(); $('swatched').textContent = `Образец связан и отпарен, в 10 см получилось ${S.gs} ${hook() ? pl(+S.gs, 'столбик', 'столбика', 'столбиков') : pl(+S.gs, 'петля', 'петли', 'петель')} и ${S.gr} ${pl(+S.gr, 'ряд', 'ряда', 'рядов')}`;
+  const left = unsure(m); $('ready').textContent = left ? `Пока это черновик, вязать рано. Осталось проверить: ${left}` : K.warn.length ? 'Мерки и образец проверены. Осталось замечание выше, под мерками' : 'Мерки и образец проверены'; $('gate').classList.toggle('done', !left);
+}
 const num = v => String(v).trim() !== '' && Number.isFinite(+v);
 function refresh() {
   $('right').hidden = !S.fit; const ok = S.fit && (S.cm || num(S.real) && +S.real >= 10 && +S.real <= 150);
@@ -165,15 +173,18 @@ function refresh() {
   }
   $('msg').innerHTML = [...errs.map(t => `<p class="err">${t}</p>`), ...warns.map(t => `<p>${t}</p>`)].join('');
   $('low').hidden = !ok; $('tones').hidden = S.motif === 'none';
-  $('result').hidden = $('nowbar').hidden = !K;
+  $('result').hidden = $('nowbar').hidden = !K; if (K) gate(m);
   if (K) { if (!list().some(l => l[0] === S.p)) S.p = list()[0][0]; Z = colorize(); pieces(); wool(); steps(); draw(); }
   overlay(); save();
 }
 $('dims').innerHTML = Object.entries(DIMS).map(([k, [t]]) => `<label><span>${t}</span><input id="d_${k}" type="number" inputmode="decimal" step="0.5"></label>`).join('');
 for (const k in DIMS) $('d_' + k).oninput = e => { S.own[k] = e.target.value; refresh(); };
-for (const k of ['what', 'real', 'gs', 'gr', 'how', ...Object.keys(SHAPES)]) $(k).oninput = e => { S[k] = e.target.value; if (k === 'what' || k === 'real' || k === 'target') S.own = {}; if (k === 'front') S.done = { ...S.done, front: 0, left: 0, right: 0 }; if (k === 'cut' && S.fit && (S.cut === 'none') !== (S.fit.kind === 'none')) return cut(); // без рукавов: вещь нужно измерить заново
+for (const k of ['what', 'real', 'gs', 'gr', 'how', ...Object.keys(SHAPES)]) $(k).oninput = e => { S[k] = e.target.value; if (k === 'what' || k === 'real' || k === 'target') { S.own = {}; S.tape = {}; } if (k === 'front') S.done = { ...S.done, front: 0, left: 0, right: 0 }; if (k === 'cut' && S.fit && (S.cut === 'none') !== (S.fit.kind === 'none')) return cut(); // без рукавов: вещь нужно измерить заново
   refresh(); };
-$('reset').onclick = () => { S.own = {}; refresh(); };
+$('reset').onclick = () => { S.own = {}; S.tape = {}; refresh(); };
+$('tape').innerHTML = TAPE.map(k => `<label><span>${DIMS[k][0]}</span><input id="t_${k}" type="number" inputmode="decimal" step="0.5"></label>`).join('');
+for (const k of TAPE) $('t_' + k).onchange = e => { const v = e.target.value; if (num(v)) { S.tape[k] = v; S.own[k] = v; } else { delete S.tape[k]; delete S.own[k]; } refresh(); };
+$('swatch').onchange = e => { S.swatch = e.target.checked ? gauge() : ''; refresh(); };
 
 // ---------- рисунок с фото ----------
 async function loadTex() { // картинки деталей, уже развёрнутые по выкройке
@@ -294,13 +305,14 @@ function chart() {
   c._g = { H, ch }; return 4 + H - (d + 1) * ch;
 }
 function draw() {
+  const halt = stops(part(), K), size = v => `ширина ${cm(v.width)} см, высота ${cm(v.height)} см`;
   const P = part(), n = P.rows.length, d = S.done[S.p] = Math.min(S.done[S.p] || 0, n), name = list().find(l => l[0] === S.p)[1];
   $('pname').textContent = name;
   $('parts').innerHTML = list().map(([k, t]) => { const l = part(k).rows.length, q = Math.min(S.done[k] || 0, l); return `<button data-k="${k}" aria-pressed="${k === S.p}">${t}${q === l ? ' ✓' : q ? ` ${q}/${l}` : ''}</button>`; }).join('');
-  $('rows').innerHTML = P.rows.map((r, i) => `<li><button data-i="${i}" aria-pressed="${i < d}" class="${r.d.length ? 'act' : ''}${i === d ? ' cur' : ''}"><span class="n">${i + 1}</span><span class="t">${rowHTML(P, i, S.p)}</span><span class="c">${count(r)}</span></button></li>`).join('');
+  $('rows').innerHTML = P.rows.map((r, i) => `<li><button data-i="${i}" aria-pressed="${i < d}" class="${r.d.length ? 'act' : ''}${i === d ? ' cur' : ''}"><span class="n">${i + 1}</span><span class="t">${rowHTML(P, i, S.p)}${halt[i] ? `<em>Измерьте: ${size(halt[i])}</em>` : ''}</span><span class="c">${count(r)}</span></button></li>`).join('');
   const y = chart(); $('cbox').scrollTop = y - $('cbox').clientHeight / 2; $('rbox').scrollTop = $('rows').children[Math.min(d, n - 1)].offsetTop - $('rbox').clientHeight / 2;
   const nx = list()[list().findIndex(l => l[0] === S.p) + 1], rest = `${P.live ? `не закрывайте, оставьте ${P.last} ${pl(P.last)} на спице` : hook() ? 'обрежьте нить' : `${P.last === 1 ? 'закройте последнюю' : 'закройте оставшиеся'} ${P.last} ${pl(P.last)}${P.rows.at(-1).seg.length > 1 ? ' с каждой стороны' : ''}`}`;
-  $('now').innerHTML = d < n ? `<small>${name}, ряд ${d + 1} из ${n}, после него ${hook() ? 'столбиков' : 'петель'}: ${count(P.rows[d])}</small>${rowHTML(P, d, S.p)}` : `<small>${name}: ${rest}</small>${nx ? 'Дальше: ' + nx[1] : 'Все детали связаны, переходите к сборке'}`;
+  $('now').innerHTML = d < n ? `<small>${name}, ряд ${d + 1} из ${n}, после него ${hook() ? 'столбиков' : 'петель'}: ${count(P.rows[d])}</small>${rowHTML(P, d, S.p)}${halt[d - 1] ? `<em>Измерьте деталь: ${size(halt[d - 1])}. Если не сходится на 1 см и больше, поправьте плотность</em>` : ''}` : `<small>${name}: ${rest}</small>${nx ? 'Дальше: ' + nx[1] : 'Все детали связаны, переходите к сборке'}`;
   $('ok').textContent = d < n || !nx ? 'Готово' : 'Дальше'; $('back').disabled = !d; $('back').style.opacity = d ? 1 : .45;
 }
 const to = n => { S.done[S.p] = Math.max(0, Math.min(part().rows.length, n)); draw(); save(); }, tap = i => to((S.done[S.p] || 0) === i + 1 ? i : i + 1);

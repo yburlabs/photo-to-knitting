@@ -27,7 +27,8 @@
     // подрез под мышкой: в реглане и кокетке 5% ширины, как в опубликованных схемах, в прямой пройме всё, что шире плеч
     const arm = top0 ? Math.max(2, Math.round(.05 * W)) : Math.max(0, Math.round((m.chest - m.shoulders) / 2 * s));
     // реглан: верх рукава занимает часть горловины
-    const t = raglan ? Math.max(3, odd(Math.min(5, m.neck * .3) * s)) : 0, B = raglan ? odd((m.neck - t / s) * s) : 0;
+    // столько, чтобы у рукава и корпуса было поровну убавок: тогда скосы одной длины и шов не тянет
+    const t = raglan ? odd(Math.max(1.5 * s, 3, Math.min(m.neck * .45 * s, (2 * m.upper * s - W + m.neck * s) / 2))) : 0, B = raglan ? odd((m.neck - t / s) * s) : 0;
     if (raglan) NK = B + t;
     const sh = top0 ? 0 : (W - 2 * arm - NK) / 2, A = T - sd - ah + 1, gap = open ? odd(m.band * s) : 0;
     if (!top0 && sh < 4) err.push('Плечо выходит уже 4 петель: проверьте ширину, плечи и горловину');
@@ -109,6 +110,7 @@
     if (!at && !bare) err.push('Рукав слишком короткий: прибавки не помещаются');
     const cap = raglan ? dense((c1 - 2 * arm - t) / 2, under + 3, L) : [];
     if (!cap) err.push('Рукав сверху слишком широкий для такого реглана');
+    if (raglan && cap && rag) { const slant = n => (ah - n) / q + n * Math.hypot(1 / q, 1 / s), d = Math.abs(slant(rag.length) - slant(cap.length)); if (d > 2) warn.push(`Скосы реглана у рукава и корпуса разной длины, на ${d.toFixed(1).replace('.', ',')} см. Рукав узкий для такой ширины: проверьте её или выберите прямой рукав`); }
 
     // Окат: подрез как у корпуса, выше колокол; высота подбирается так, чтобы край совпал с проймой по длине
     // Если с заданной шириной рукава не выходит, берём ближайшую подходящую
@@ -303,12 +305,20 @@
     return n;
   }
 
+  // Где остановиться и измерить деталь: около 10 см, перед первым подрезом или концом. Ошибку лучше поймать рано
+  function stops(P, c) {
+    if (P.round) return {};
+    const n = P.rows.length, cut = P.rows.findIndex(r => r.d.some(d => d[0] === 'off' || d[0] === 'split')), out = {};
+    for (const i of [even(10 * c.q) - 1, even((cut > 0 ? cut : n)) - 1]) if (i > 4 && i < n && !P.rows[i].rib && P.rows[i].seg.length === 1) out[i] = { width: sum(P.rows[i]) / c.s, height: (i + 1) / c.q };
+    return out;
+  }
+
   // Размеры, которые получатся, если связать по схеме (петли и ряды обратно в сантиметры)
   function back(c) {
     const { s, q, m } = c, N = c.neck, sh = c.raglan || c.yoke ? m.shoulders : (c.W - 2 * c.arm) / s, slope = c.raglan || c.yoke ? m.slope : c.sd / q;
     return { length: c.T / q, chest: c.W / s, hem: c.H / s, shoulders: sh, neck: c.yoke ? m.neck : c.NK / s, neck_depth: c.yoke && !c.vee ? (c.parts.yoke.low + 2 * c.parts.yoke.pairs) / q : N.nd / q, neck_back: c.yoke ? c.parts.yoke.low / q : c.raglan ? 0 : c.parts.back.nd / q,
       slope, armhole: c.ah / q - (c.raglan || c.yoke ? slope : 0), sleeve: c.bare ? 0 : c.L / q - (c.raglan ? Math.hypot((sh - c.NK / s) / 2, slope) : c.yoke ? c.top : 0), cuff: c.c0 / s / 2, puff: c.cf / s / 2, upper: c.c1 / s / 2 };
   }
-  const api = { calc, check, back, grade, rowText, sum, pl };
+  const api = { calc, check, back, grade, rowText, stops, sum, pl };
   if (typeof module !== 'undefined') module.exports = api; else root.Pattern = api;
 })(globalThis);

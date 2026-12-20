@@ -29,3 +29,5 @@ details{margin:22px 0 0;border-top:1px solid var(--line);padding-top:12px}summar
 .now .y{border-color:currentColor}
 #stage{touch-action:manipulation;user-select:none}#stage.free{touch-action:none}#stage img{-webkit-user-drag:none;pointer-events:none}
 .or{margin-top:16px}
+#gate{border:2px solid var(--bad);border-radius:14px;padding:18px 20px;margin-bottom:36px}#gate.done{border-color:var(--hot)}#ready{font-weight:600;color:var(--bad)}#gate.done #ready{color:var(--hot)}
+.tick{display:flex;gap:10px;align-items:center;margin-top:16px;min-height:44px}.tick input{width:24px;height:24px;flex:none;accent-color:var(--hot)}.tick span{margin:0}em{display:block;font-style:normal;font-weight:500;font-size:14px}#rows em{color:var(--hot)}

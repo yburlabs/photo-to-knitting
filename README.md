@@ -55,6 +55,10 @@ No language model is involved.
 - Drawn sweaters with known sizes: median error 0.3% for length, 1.7% for chest, 0.8% for sleeve (`tests/test_fit.py`, 16 sweaters).
 - 23 real sweaters, front and back views: the shape is right on all 23 fronts and 21 of 23 backs. It fails when sleeves are pressed against the body or the frame cuts the garment.
 - The same garment measured from the front and from the back differs by 2% in length, 3% in sleeve, 6% in chest, 9% in armhole, 11% in cuff. Check armhole and cuff with a tape. A hidden armhole is pulled towards a usual depth, so an unusually shallow one comes out about 7% off.
+- Published patterns: for the sizes and gauge of five DROPS Design patterns (30 sizes) our stitch counts differ by at most 3 in body and sleeve widths, 8 in the 400-stitch yoke round, and the height of the sleeve cap by at most 2.5 cm (`tests/published.test.js`).
+- Virtual knitter: up to 16,000 random size sets knitted from the row words alone. Every piece matches its chart and the requested sizes within one stitch or row (`tests/knitter.test.js`).
+- Virtual sewing: pieces are sewn with springs and laid flat (`tests/test_sew.py`). On 23 real garments the straight sleeve comes out within 1.5 cm of the requested sizes, raglan and set-in sleeves lie a median 0.8 and 1.2 cm short, 7 cm at worst on a very long narrow sleeve. Both edges of every seam are compared in length. The model knows nothing of yarn, so it only tests the geometry.
+- Nobody has knitted a garment from these patterns yet. The page calls a pattern a draft until the main sizes are taken with a tape and a swatch is made.
 - Stitch counts: 200,000 random size sets over 20 cuts. Every pattern it produced adds up; sizes that cannot be knitted are refused with a reason.
 
 Nobody has knitted from these patterns yet. Start with a swatch.
@@ -68,7 +72,7 @@ Photos of a garment on a person, reading stitches from the photo, cables and lac
 ```
 node tests/pattern.test.js
 node tests/color.test.js
-uv run --no-project --with pytest --with numpy --with opencv-python-headless --with cma pytest tests
+uv run --no-project --with pytest --with numpy --with opencv-python-headless --with cma --with scipy pytest tests
 uvx ruff check .
 ```
 
