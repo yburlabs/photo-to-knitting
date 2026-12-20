@@ -58,7 +58,7 @@ async function take(src, quarter) {
   const focal = quarter ? S.focal : await focalOf(src), keep = { focal, what: S.what, gs: S.gs, gr: S.gr, mine: S.mine, how: S.how, gram: S.gram, who: S.who, ease: S.ease, bust: S.bust, wrist: S.wrist };
   S = { ...fresh(), ...keep, real: quarter ? S.real : '', img: im }; pid = null; K = tex = null; show(); refresh();
   await work('Готовлю фото, это 5–20 секунд…', async () => { await upload(); });
-  cut();
+  if (!pid) return; await cut(); await ask();
 }
 const alertDrop = () => { $('drop').querySelector('span').textContent = 'Не могу прочитать этот файл. Сохраните фото как JPEG или PNG'; };
 async function cut() {
@@ -79,6 +79,43 @@ async function cut() {
   if (S.fit && !S.cm && S.cut !== 'none' && (S.fit.cropped.length > 1 || S.fit.iou < .92)) await knit(true);
 }
 
+// ---------- помощники по сети: платные модели под тоглами ----------
+let aid = null;
+const usd = v => '$' + v.toFixed(2).replace('.', ',');
+function shelf(b) {
+  aid = b; const live = b.services.filter(s => !s.why).length;
+  $('helpers').querySelector('summary').textContent = `Помощники по сети: ${live ? `работают ${live} из ${b.services.length}` : 'не подключены'}`;
+  $('spent').textContent = `Потрачено сегодня ${usd(b.day)} из ${usd(b.limit_day)}, за месяц ${usd(b.month)} из ${usd(b.limit_month)}.`;
+  $('list').replaceChildren(...b.services.map(s => { const l = document.createElement('label'), i = document.createElement('input'), t = document.createElement('span'); l.className = 'tick'; i.type = 'checkbox'; i.checked = s.on; t.textContent = `${s.title}, до ${usd(s.price)} за раз${s.on && s.why ? `. Сейчас не работает: ${s.why}` : ''}`;
+    i.onchange = async () => { try { shelf(await api('boost', post({ name: s.name, on: i.checked }))); } catch (e) { say(e.message, true); } }; l.append(i, t); return l; }));
+}
+const helpers = async () => { try { shelf(await api('boost')); } catch { } };
+// Новое фото: спрашиваем фасон, а трудное фото отдаём моделям посильнее. Не ответили: остаётся своё
+async function ask() {
+  await helpers(); if (!S.fit || S.flat || !aid?.services.some(s => !s.why)) return;
+  const before = $('say').textContent, bad = $('say').classList.contains('err');
+  await work('Советуюсь с помощниками, это до двух минут…', async () => {
+    let r; try { r = await api('help', post({ id: pid, iou: S.fit.iou, cropped: !!S.fit.cropped.length })); } catch { return say(before, bad); }
+    const a = r.said || {}; S.seen = a; for (const [k, v] of [['cut', a.sleeve], ['neckline', a.neckline], ['front', a.front]]) if (v) S[k] = v;
+    if (r.id) { S.drawn = { img: S.img, taps: S.taps, box: S.box, spread: r.spread, tries: r.tries }; pid = r.id; S.img = { url: r.url, w: r.w, h: r.h }; S.taps = []; }
+    if (r.fit) Object.assign(S, { contour: r.contour, box: r.box, fit: r.fit, own: {} });
+    if (S.cut === 'none') S.fit = await api(`fit/${pid}?bare=1`, { method: 'POST' });
+    tex = null;
+    if (r.id) say('Вещь разложена по фото. Сравните её с исходным снимком, потом выберите размер');
+    else if (a.worn === 'yes') say(r.tries ? 'Вещь на человеке. Варианты раскладки не сошлись, размеры по этому фото неверные' : 'Вещь на человеке, разложить её не удалось. Размеры по этому фото неверные', true);
+    else if (r.fit) say('Контур уточнён. Если всё верно, выберите размер'); else say(before, bad);
+  });
+  helpers(); show(false); refresh();
+}
+// что помощники увидели на фото
+function heard() {
+  const a = S.seen || {}, t = [], cut = { drop: 'прямой рукав', raglan: 'реглан', yoke: 'круглая кокетка', setin: 'втачной рукав', none: 'без рукавов' }[a.sleeve], list = [cut, { round: 'круглый вырез', v: 'вырез мысом' }[a.neckline], { open: 'застёжка спереди' }[a.front]].filter(Boolean);
+  if (list.length) t.push(`По фото похоже на: ${list.join(', ')}. Проверьте выбор ниже.`);
+  if (a.texture === 'cables' || a.texture === 'lace') t.push(`На вещи ${a.texture === 'lace' ? 'ажурный узор' : 'косы'}, программа их не передаёт: схема будет гладью.`);
+  if (S.drawn) t.push(`Вещь разложила нейросеть, ${S.drawn.tries} варианта расходятся в размерах до ${Math.round(S.drawn.spread * 100)}%. Фасон по ней верить можно, рисунок она могла изменить.`);
+  $('seen').textContent = t.join(' '); $('seen').hidden = !t.length;
+}
+
 // ---------- счёт петель прямо на фото ----------
 async function knit(quiet) {
   const before = $('say').textContent, bad = $('say').classList.contains('err');
@@ -92,8 +129,8 @@ async function knit(quiet) {
   });
   show(false); refresh();
 }
-const unknit = () => { const f = S.flat; Object.assign(S, { img: f.img, taps: f.taps, box: f.box, flat: null, fit: null, contour: null, own: {} }); pid = tex = null; show(); refresh(); say('Это исходное фото. Обведите вещь рамкой'); };
-$('knit').onclick = () => { if (!busy) S.flat ? unknit() : knit(); };
+const unknit = () => { const f = S.flat || S.drawn; Object.assign(S, { drawn: null, img: f.img, taps: f.taps, box: f.box, flat: null, fit: null, contour: null, own: {} }); pid = tex = null; show(); refresh(); say('Это исходное фото. Обведите вещь рамкой'); };
+$('knit').onclick = () => { if (!busy) S.flat || S.drawn ? unknit() : knit(); };
 // Точки на развёрнутой вещи: двигаем правую половину, левая повторяет
 const spots = () => { const P = S.fit.P, d = S.fit.depth; return { neck: [P.x + P.neck, P.y], shoulder: [P.x + P.shoulder, P.y + P.slope], chest: [P.x + P.chest, P.y + P.armpit], hem: [P.x + P.hem, P.y + P.length], depth: [P.x, P.y + d], rib: [P.x + P.hem / 2, P.y + P.length - S.flat.rib], axis: [P.x, P.y + P.length * .6] }; };
 let held = null, web = {};
@@ -224,7 +261,8 @@ const num = v => String(v).trim() !== '' && Number.isFinite(+v);
 function refresh() {
   $('right').hidden = !S.fit; const ok = S.fit && (inHand() || man()), like = suit();
   const errs = [], warns = []; K = null;
-  $('counted').hidden = !S.flat; $('a4').hidden = !!S.flat; $('knit').hidden = !S.fit || !!S.cm; $('knit').textContent = S.flat ? 'Вернуть исходное фото' : 'Развернуть по петлям'; $('undo').hidden = $('turn').hidden = !!S.flat;
+  heard();
+  $('counted').hidden = !S.flat; $('a4').hidden = !!S.flat; $('knit').hidden = !S.fit || !!S.cm; $('knit').textContent = S.flat || S.drawn ? 'Вернуть исходное фото' : 'Развернуть по петлям'; $('undo').hidden = $('turn').hidden = !!S.flat;
   if (S.flat) { const f = S.flat, n = Math.round(S.fit.px.chest / f.stitch), r = Math.round(S.fit.px.length / f.row); $('counted').textContent = `На вещи ${n} ${pl(n, 'петля', 'петли', 'петель')} в ширину и ${r} ${pl(r, 'ряд', 'ряда', 'рядов')} в высоту.${like ? ` Чтобы рисунок лёг петля в петлю, нужна плотность ${String(like[0]).replace('.', ',')} × ${String(like[1]).replace('.', ',')}.` : ''}${inHand() ? '' : ' Рукав на фото обрезан, его длина взята по размеру человека.'}`; }
   $('self').hidden = S.who !== 'own' || inHand(); $('who').disabled = $('ease').disabled = inHand(); $('yarn').textContent = num(S.gs) ? `Пряжа: ${thick(+S.gs)}.` : '';
   $('wide').textContent = inHand() ? 'Размер взят с самой вещи.' : man() ? S.fit ? `С фото берём фасон, с человека размер. Ширина под мышками ${cm(Body.width(man(), free()))} см, ${free() ? `это на ${free()} см свободнее обхвата груди` : 'ровно по обхвату груди'}.` : '' : 'Впишите обхват груди, от 45 до 170 см.';
@@ -423,4 +461,4 @@ function show(aim = true) {
   const on = !!S.img; $('app').classList.toggle('empty', !on); $('drop').hidden = on; $('work').hidden = !on; if (aim) mode(1);
   if (on) $('img').src = S.img.url; for (const k of ['what', 'real', 'gs', 'gr', 'how', ...Object.keys(SHAPES)]) $(k).value = S[k]; lock();
 }
-show(); refresh(); if (S.img) say(S.fit ? 'Продолжаем с прошлого раза' : ASK);
+helpers(); show(); refresh(); if (S.img) say(S.fit ? 'Продолжаем с прошлого раза' : ASK);

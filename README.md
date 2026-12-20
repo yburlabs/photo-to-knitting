@@ -1,6 +1,6 @@
 # photo-to-knitting
 
-Found a sweater on the internet and want one like it? Photo in, flat knitting pattern with rows out. You do not need the garment: the photo gives the shape and the picture, you choose the size of the person. Everything runs on your own computer, photos are not uploaded anywhere. The interface is in Russian.
+Found a sweater on the internet and want one like it? Photo in, flat knitting pattern with rows out. You do not need the garment: the photo gives the shape and the picture, you choose the size of the person. Everything runs on your own computer. Photos leave it only if you add keys for paid models. The interface is in Russian.
 
 ![The page: a striped sweater with the pattern drawn over it, sizes, cut and colours on the right](docs/page.jpg)
 
@@ -39,12 +39,28 @@ To use it from a phone on the same Wi-Fi, run `uv run server.py --lan` and open 
    - sleeve: straight, raglan, round yoke, set-in, or none. Balloon sleeves are found from the outline;
    - front: solid or cardigan;
    - neck: round or V. For a deep neckline, tap its lowest point.
-5. Choose the colours: one colour, stripes, or a stitch-by-stitch picture from the photo, 2 to 6 colours.
+5. Choose the colours: one colour, stripes, or a stitch-by-stitch picture from the photo, up to 16 colours.
 6. Compare the blue dashed pattern with the photo, compare the sizes with a garment that fits the person well, and knit row by row. Progress is kept in the browser.
 
 If you do have the garment, open «Вещь у меня, могу измерить»: put an A4 sheet next to it and tap the sheet on the photo, or type one real measurement.
 
 Knitting needles and single crochet are supported.
+
+## Paid models (optional)
+
+Copy `keys.env.example` to `keys.env` and fill in any of the keys. Without keys nothing is sent anywhere. Check them with `uv run boost.py` (costs less than a cent).
+
+| Helper | When it is asked | Services, in order |
+|---|---|---|
+| Style: sleeve, neck, front, cables | every photo | Gemini through fal and Qwen through DeepInfra; only answers both give are used |
+| Outline | the pattern does not fit the outline, or the garment is cut off | SAM 3 through fal; taken only if the pattern fits it better |
+| Lay the garment flat | it is worn, folded, or the fit is poor | Nano Banana through fal, then Qwen Image Edit through DeepInfra |
+
+- Each helper has its own toggle on the page. All are on.
+- Three failures in a row switch a helper off for 10 minutes, then one trial request decides. A wrong key or an empty account switches it off at once.
+- Spending stops at $2 a day and $10 a month (`LIMIT_DAY`, `LIMIT_MONTH`). Money is set aside before a request is sent.
+- The garment is laid flat three times. If length or sleeve differ by more than 12% between the pictures, none is used.
+- Tested only against a fake server so far (`tests/test_boost.py`), not yet on real answers.
 
 ## How it works
 
@@ -59,7 +75,7 @@ Knitting needles and single crochet are supported.
 | Count stitches and rows | `web/pattern.js` | Plain arithmetic, then an independent recount of every row and seam |
 | Show the pattern | `web/app.js` | Pieces, chart, rows, and the pattern drawn back over the photo |
 
-No language model is involved.
+No language model counts stitches or sizes.
 
 ## How well it works
 
@@ -79,7 +95,7 @@ Nobody has knitted from these patterns yet. Start with a swatch.
 
 ## Not supported
 
-Photos of a garment on a person, reading small stitches, cables and lace. Short rows in the round yoke raise the back by 4 cm at most; a deeper round neck needs another cut. The back of a picture garment is plain: one photo does not show it.
+Photos of a garment on a person without paid models, reading small stitches, cables and lace. Short rows in the round yoke raise the back by 4 cm at most; a deeper round neck needs another cut. The back of a picture garment is plain: one photo does not show it.
 
 ## Test
 
@@ -89,7 +105,7 @@ node tests/knitter.test.js
 node tests/published.test.js
 node tests/body.test.js
 node tests/color.test.js
-uv run --no-project --with pytest --with numpy --with opencv-python-headless --with cma --with scipy pytest tests
+uv run --no-project --with pytest --with numpy --with opencv-python-headless --with cma --with scipy --with pillow pytest tests
 uvx ruff check .
 ```
 

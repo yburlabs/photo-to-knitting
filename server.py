@@ -21,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps
 from pydantic import BaseModel
 
+import boost
 import sheet
 import stitches
 from fit import fit, measures
@@ -267,9 +268,7 @@ def cut(c: Cut):
         p["mask"] = None
         raise HTTPException(422, "Вещь не нашлась. Обведите её рамкой с небольшим запасом")
     p["mask"] = m
-    cs, _ = cv2.findContours(m.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    edge = cv2.approxPolyDP(max(cs, key=cv2.contourArea), 1.2, True)[:, 0]
-    return dict(contour=edge.tolist(), box=box)
+    return dict(contour=edge_of(m), box=box)
 
 
 class Sheet(BaseModel):
@@ -312,6 +311,94 @@ def measure(key: str, bare: bool = False):
     if p["mask"] is None:
         raise HTTPException(400, "Сначала нажмите на вещь")
     return dict(analyse(p["rgb"], p["mask"], bare), cropped=sorted(set(touches(p["mask"])) | set(p["cropped"])))
+
+
+# ---------- помощники по сети ----------
+@app.get("/api/boost")
+def helpers():
+    return boost.status()
+
+
+class Toggle(BaseModel):
+    name: str
+    on: bool
+
+
+@app.post("/api/boost")
+def switch(t: Toggle):
+    try:
+        boost.toggle(t.name, t.on)
+    except KeyError:
+        raise HTTPException(404, "Такого помощника нет") from None
+    return boost.status()
+
+
+def edge_of(m):
+    cs, _ = cv2.findContours(m.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    return cv2.approxPolyDP(max(cs, key=cv2.contourArea), 1.2, True)[:, 0].tolist()
+
+
+def whole_fit(rgb):
+    """Вещь разложена во весь кадр: контур и мерки без подсказок."""
+    with _turn:
+        p = dict(rgb=rgb, sam=models().sam.prepare_image(Image.fromarray(rgb)), mask=None, cropped=())
+    h, w = rgb.shape[:2]
+    m, box, _ = framed(p, (w * 0.02, h * 0.02, w * 0.98, h * 0.98), True)
+    if m is None or m.mean() < 0.05 or touches(m):
+        return None
+    p["mask"], f = m, analyse(rgb, m)
+    return dict(p=p, box=box, fit=f) if f["iou"] >= 0.9 else None
+
+
+def agreed(tries):
+    """Из нескольких разложенных вариантов берём средний. Если пропорции расходятся, не верим ни одному."""
+    tries = [t for t in tries if t]
+    if len(tries) < 2:
+        return None, None
+    V = np.array([[t["fit"]["px"][k] / t["fit"]["px"]["chest"] for k in ("length", "sleeve", "hem", "armhole", "upper")] for t in tries])
+    mid = np.median(V, axis=0)
+    spread = float((np.abs(V - mid) / np.maximum(mid, 0.2))[:, :2].max())
+    return tries[int(np.abs(V - mid).sum(1).argmin())], spread
+
+
+class Help(BaseModel):
+    id: str
+    iou: float
+    cropped: bool = False
+
+
+@app.post("/api/help")
+def ask_help(c: Help):
+    """Трудное фото: спрашиваем платные модели. Что не ответило, пропускаем, своё при этом не портим."""
+    p = find(c.id)
+    if p["mask"] is None:
+        raise HTTPException(400, "Сначала обведите вещь")
+    said = boost.look(p["rgb"])
+    out = dict(said=said)
+    said = said or {}
+    worn = said.get("worn") == "yes"
+    if not worn and (c.iou < 0.92 or c.cropped):
+        m = boost.first("cut", p["rgb"], dict(cardigan="cardigan", vest="vest", tshirt="t-shirt").get(said.get("kind"), "sweater"))
+        m = clean(m) if m is not None and m.any() else None
+        if m is not None and m.mean() > 0.01:
+            f = analyse(p["rgb"], m)
+            if f["iou"] > c.iou + 0.01:
+                p["mask"], c.iou = m, f["iou"]
+                ys, xs = np.where(m)
+                out.update(contour=edge_of(m), box=[int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())], fit=dict(f, cropped=touches(m)))
+    if worn or said.get("laid") == "folded" or c.iou < 0.85:
+        got = boost.first("flat", p["rgb"])
+        if got:
+            best, spread = agreed([whole_fit(g) for g in got])
+            out["tries"], out["spread"] = len(got), spread
+            if best and spread <= 0.12:
+                key = uuid.uuid4().hex
+                photos[key] = best["p"]
+                while len(photos) > 3:
+                    photos.popitem(last=False)
+                g = best["p"]["rgb"]
+                out.update(id=key, url=jpeg(Image.fromarray(g)), w=g.shape[1], h=g.shape[0], contour=edge_of(best["p"]["mask"]), box=best["box"], fit=dict(best["fit"], cropped=[]))
+    return out
 
 
 @app.post("/api/outline")
