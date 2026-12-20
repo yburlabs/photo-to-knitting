@@ -92,17 +92,19 @@ function shelf(b) {
 const helpers = async () => { try { shelf(await api('boost')); } catch { } };
 // Новое фото: спрашиваем фасон, а трудное фото отдаём моделям посильнее. Не ответили: остаётся своё
 async function ask() {
-  await helpers(); if (!S.fit || S.flat || !aid?.services.some(s => !s.why)) return;
+  await helpers(); if (!S.fit || !aid?.services.some(s => !s.why)) return;
   const before = $('say').textContent, bad = $('say').classList.contains('err');
   await work('Советуюсь с помощниками, это до двух минут…', async () => {
-    let r; try { r = await api('help', post({ id: pid, iou: S.fit.iou, cropped: !!S.fit.cropped.length })); } catch { return say(before, bad); }
+    // петли посчитаны: развёрнутая вещь уже лучше любой раскладки, спрашиваем только фасон, и по исходному фото, где видны рукава
+    const ask = id => api('help', post(S.flat ? { id, iou: 1, look: true } : { id, iou: S.fit.iou, cropped: !!S.fit.cropped.length }));
+    let r; try { r = await ask(S.flat?.pid || pid).catch(e => { if (e.code === 404 && S.flat) return ask(pid); throw e; }); } catch { return say(before, bad); }
     const a = r.said || {}; S.seen = a; for (const [k, v] of [['cut', a.sleeve], ['neckline', a.neckline], ['front', a.front]]) if (v) S[k] = v;
     if (r.id) { S.drawn = { img: S.img, taps: S.taps, box: S.box, spread: r.spread, tries: r.tries }; pid = r.id; S.img = { url: r.url, w: r.w, h: r.h }; S.taps = []; }
     if (r.fit) Object.assign(S, { contour: r.contour, box: r.box, fit: r.fit, own: {} });
     if (S.cut === 'none') S.fit = await api(`fit/${pid}?bare=1`, { method: 'POST' });
     tex = null;
     if (r.id) say('Вещь разложена по фото. Сравните её с исходным снимком, потом выберите размер');
-    else if (a.worn === 'yes') say(r.tries ? 'Вещь на человеке. Варианты раскладки не сошлись, размеры по этому фото неверные' : 'Вещь на человеке, разложить её не удалось. Размеры по этому фото неверные', true);
+    else if (a.worn === 'yes' && !S.flat) say(r.tries ? 'Вещь на человеке. Варианты раскладки не сошлись, размеры по этому фото неверные' : 'Вещь на человеке, разложить её не удалось. Размеры по этому фото неверные', true);
     else if (r.fit) say('Контур уточнён. Если всё верно, выберите размер'); else say(before, bad);
   });
   helpers(); show(false); refresh();
@@ -124,7 +126,7 @@ async function knit(quiet) {
     try { try { if (!pid) await again(); r = await go(); } catch (e) { if (e.code !== 404) throw e; await again(); r = await go(); } }
     catch (e) { if (!quiet || e.code !== 422) throw e; return say(before, bad); }
     const fit = await api('pose', post({ id: r.id, P: r.P, depth: r.depth }));
-    Object.assign(S, { flat: { stitch: r.stitch, row: r.row, rib: r.rib, img: S.img, taps: S.taps, box: S.box }, img: { url: r.url, w: r.w, h: r.h }, contour: null, taps: [], box: null, own: {}, fit, cut: 'drop' });
+    Object.assign(S, { flat: { stitch: r.stitch, row: r.row, rib: r.rib, img: S.img, taps: S.taps, box: S.box, pid }, img: { url: r.url, w: r.w, h: r.h }, contour: null, taps: [], box: null, own: {}, fit, cut: 'drop' });
     pid = r.id; tex = null; say('Вещь развёрнута, петли посчитаны. Сравните синюю линию с вещью, точки можно двигать');
   });
   show(false); refresh();

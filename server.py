@@ -368,6 +368,7 @@ class Help(BaseModel):
     id: str
     iou: float
     cropped: bool = False
+    look: bool = False  # петли уже посчитаны: спрашиваем только фасон
 
 
 @app.post("/api/help")
@@ -378,6 +379,8 @@ def ask_help(c: Help):
         raise HTTPException(400, "Сначала обведите вещь")
     said = boost.look(p["rgb"])
     out = dict(said=said)
+    if c.look:
+        return out
     said = said or {}
     worn = said.get("worn") == "yes"
     if not worn and (c.iou < 0.92 or c.cropped):
