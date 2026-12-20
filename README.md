@@ -54,7 +54,7 @@ Copy `keys.env.example` to `keys.env` and fill in any of the keys. Without keys 
 |---|---|---|
 | Style: sleeve, neck, front, cables | every photo | Gemini through fal and Qwen through DeepInfra; only answers both give are used |
 | Outline | the pattern does not fit the outline, or the garment is cut off | SAM 3 through fal; taken only if the pattern fits it better |
-| Lay the garment flat | it is worn, folded, or the fit is poor | Nano Banana through fal, then Qwen Image Edit through DeepInfra |
+| Lay the garment flat | it is worn, folded, or the fit is poor | Nano Banana through fal, then Seedream through DeepInfra |
 
 - Each helper has its own toggle on the page. All are on.
 - Three failures in a row switch a helper off for 10 minutes, then one trial request decides. A wrong key or an empty account switches it off at once.

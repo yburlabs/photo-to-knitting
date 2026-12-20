@@ -206,7 +206,7 @@ def answers(text):
 
 
 def look_fal(key, rgb):
-    r = fal(key, "openrouter/router/vision", dict(model="google/gemini-3.8-flash", prompt=ASK, image_urls=[data_uri(rgb)], temperature=0, max_tokens=2000), 90)
+    r = fal(key, "openrouter/router/vision", dict(model="google/gemini-3.8-flash", prompt=ASK, image_urls=[data_uri(rgb)], reasoning=True, temperature=0, max_tokens=4000), 90)
     return answers(r["output"]), (r.get("usage") or {}).get("cost")
 
 
@@ -239,7 +239,7 @@ def flat_deepinfra(key, rgb):
     def one(_):
         edge, b = uuid.uuid4().hex, io.BytesIO()
         Image.fromarray(rgb).save(b, "PNG")
-        form = dict(model="Qwen/Qwen-Image-Edit-Max", prompt=FLAT, n=1, size="1024x1024", response_format="b64_json")
+        form = dict(model="ByteDance/Seedream-5.5", prompt=FLAT, n=1, size="1024x1024", response_format="b64_json")
         parts = [f'--{edge}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in form.items()]
         parts += [f'--{edge}\r\nContent-Disposition: form-data; name="image"; filename="photo.png"\r\nContent-Type: image/png\r\n\r\n'.encode(), b.getvalue(), f"\r\n--{edge}--\r\n".encode()]
         r = json.loads(http(f"{DEEPINFRA}/images/edits", {"Authorization": f"Bearer {key}", "Content-Type": f"multipart/form-data; boundary={edge}"}, b"".join(parts), 240))["data"][0]
@@ -254,7 +254,7 @@ STEPS = dict(
           Service("look.deepinfra", "Фасон по фото: Qwen через DeepInfra", "DEEPINFRA_KEY", 0.01, look_deepinfra)],
     cut=[Service("cut.fal", "Контур: SAM 3 через fal", "FAL_KEY", 0.005, cut_fal)],
     flat=[Service("flat.fal", "Разложить вещь с человека: Nano Banana через fal", "FAL_KEY", 0.2, flat_fal),
-          Service("flat.deepinfra", "Разложить вещь с человека: Qwen через DeepInfra", "DEEPINFRA_KEY", 0.225, flat_deepinfra)])
+          Service("flat.deepinfra", "Разложить вещь с человека: Seedream через DeepInfra", "DEEPINFRA_KEY", 0.12, flat_deepinfra)])
 SERVICES = {s.name: s for group in STEPS.values() for s in group}
 _seen = {}  # ответы по тем же фото: обновили страницу, второй раз не платим
 
