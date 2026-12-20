@@ -1,11 +1,11 @@
 const $ = i => document.getElementById(i), { calc, check, back, rowText, stops, sum, pl, grade } = Pattern;
 const DIMS = { length: ['Длина', 25, 110], chest: ['Ширина под мышками', 20, 95], hem: ['Ширина низа', 20, 110], shoulders: ['Плечи, от края до края', 18, 95], neck: ['Ширина горловины', 8, 40], neck_depth: ['Горловина спереди, глубина', 1, 60], neck_back: ['Горловина сзади, глубина', 0, 8], slope: ['Скос плеча', 0, 12], armhole: ['Глубина проймы', 8, 45], sleeve: ['Рукав', 4, 80], upper: ['Ширина рукава вверху', 6, 45], cuff: ['Ширина манжеты', 4, 30], puff: ['Ширина рукава над манжетой', 4, 50], rib: ['Высота резинки', 0.5, 15], collar: ['Высота ворота', 1, 30], band: ['Ширина планки', 1, 10] };
-const SHAPES = { cut: 'drop', front: 'solid', neckline: 'round', motif: 'none', colors: '2', gram: '', target: '' }, KEY = 'vyaz-4';
+const SHAPES = { cut: 'drop', front: 'solid', neckline: 'round', motif: 'none', colors: 'auto', gram: '', target: '' }, KEY = 'vyaz-4';
 const FRONTS = { front: 'Перед', left: 'Левая полочка', right: 'Правая полочка' };
 const list = () => [...Object.keys(FRONTS).filter(k => K.parts[k]).map(k => [k, FRONTS[k]]), ['back', 'Спинка'], ...(K.parts.sleeve ? [['s1', 'Рукав 1'], ['s2', 'Рукав 2']] : []), ...(K.yoke ? [['yoke', 'Кокетка']] : [])];
 // мерка нужна только некоторым кроям
 const used = k => S.cut === 'none' && ['sleeve', 'cuff', 'puff', 'upper'].includes(k) ? false : k === 'upper' ? S.cut !== 'drop' : k === 'band' ? S.front === 'open' : k === 'collar' ? !(S.front === 'open' && S.neckline === 'v') : true;
-const fresh = () => ({ img: null, taps: [], box: null, cm: 0, focal: 0, contour: null, fit: null, what: 'length', real: '', gs: 20, gr: 28, how: 'knit', ...SHAPES, own: {}, tape: {}, swatch: '', p: 'front', done: {} });
+const fresh = () => ({ img: null, taps: [], box: null, cm: 0, focal: 0, contour: null, fit: null, what: 'length', real: '', gs: 20, gr: 28, how: 'knit', ...SHAPES, own: {}, tape: {}, swatch: '', flat: null, fixes: {}, p: 'front', done: {} });
 let S = fresh(), K = null, Z = null, tex = null, pid = null, sign = 1, busy = false, zoom = 0, turnNo = 0;
 try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.img) S = { ...S, ...o }; } catch { }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } }
@@ -74,15 +74,59 @@ async function cut() {
     else say('Контур готов. Если обведено не то, нажмите «Обвести рамкой». Если всё верно, впишите размер');
   });
   refresh();
+  // снято сбоку или обрезано: пробуем развернуть вещь по самим петлям
+  if (S.fit && !S.cm && S.cut !== 'none' && (S.fit.cropped.length > 1 || S.fit.iou < .92)) await knit(true);
+}
+
+// ---------- счёт петель прямо на фото ----------
+async function knit(quiet) {
+  const before = $('say').textContent, bad = $('say').classList.contains('err');
+  await work('Считаю петли на фото, это до минуты…', async () => {
+    const go = () => api('stitches', post({ id: pid, focal: S.focal || null })); let r;
+    try { try { if (!pid) await again(); r = await go(); } catch (e) { if (e.code !== 404) throw e; await again(); r = await go(); } }
+    catch (e) { if (!quiet || e.code !== 422) throw e; return say(before, bad); }
+    const fit = await api('pose', post({ id: r.id, P: r.P, depth: r.depth }));
+    Object.assign(S, { flat: { stitch: r.stitch, row: r.row, rib: r.rib, img: S.img, taps: S.taps, box: S.box }, img: { url: r.url, w: r.w, h: r.h }, contour: null, taps: [], box: null, own: {}, tape: {}, fit, cut: 'drop' });
+    pid = r.id; tex = null; say('Вещь развёрнута, петли посчитаны. Сравните синюю линию с вещью, точки можно двигать');
+  });
+  show(false); refresh();
+}
+const unknit = () => { const f = S.flat; Object.assign(S, { img: f.img, taps: f.taps, box: f.box, flat: null, fit: null, contour: null, own: {}, tape: {} }); pid = tex = null; show(); refresh(); say('Это исходное фото. Обведите вещь рамкой'); };
+$('knit').onclick = () => { if (!busy) S.flat ? unknit() : knit(); };
+// Точки на развёрнутой вещи: двигаем правую половину, левая повторяет
+const spots = () => { const P = S.fit.P, d = S.fit.depth; return { neck: [P.x + P.neck, P.y], shoulder: [P.x + P.shoulder, P.y + P.slope], chest: [P.x + P.chest, P.y + P.armpit], hem: [P.x + P.hem, P.y + P.length], depth: [P.x, P.y + d], rib: [P.x + P.hem / 2, P.y + P.length - S.flat.rib], axis: [P.x, P.y + P.length * .6] }; };
+let held = null;
+function pull(k, x, y) {
+  const P = S.fit.P, f = S.fit, c = S.flat.stitch, wide = Math.max(4 * c, x - P.x), st = v => { const n = Math.round(v / c); return `${n} ${pl(n, 'петля', 'петли', 'петель')}`; };
+  if (k === 'neck') { const d = Math.min(y - P.y, f.depth - 2 * c); P.neck = Math.min(wide, P.shoulder - 2 * c); P.y += d; P.slope = Math.max(0, P.slope - d); P.armpit -= d; P.length -= d; f.depth -= d; }
+  if (k === 'shoulder') { P.shoulder = Math.max(P.neck + 2 * c, wide); P.slope = Math.max(0, Math.min(y - P.y, P.armpit - 8 * c)); }
+  if (k === 'chest') { P.chest = wide; P.armpit = Math.max(P.slope + 8 * c, Math.min(y - P.y, P.length - 8 * c)); }
+  if (k === 'hem') { P.hem = wide; P.length = Math.max(P.armpit + 8 * c, y - P.y); }
+  if (k === 'depth') f.depth = Math.max(c, Math.min(y - P.y, P.armpit));
+  if (k === 'rib') S.flat.rib = Math.max(0, Math.min(P.y + P.length - y, P.length * .3));
+  if (k === 'axis') P.x = x;
+  say({ neck: `Горловина: ${st(2 * P.neck)}`, shoulder: `Плечи: ${st(2 * P.shoulder)}`, chest: `Под мышками: ${st(2 * P.chest)}`, hem: `Низ: ${st(2 * P.hem)}`, depth: 'Низ выреза', rib: 'Верх резинки', axis: 'Середина переда' }[k]);
+}
+async function drop(k) {
+  for (const n of { neck: ['neck', 'slope', 'armhole', 'length', 'neck_depth'], shoulder: ['shoulders', 'slope', 'armhole'], chest: ['chest', 'armhole'], hem: ['hem', 'length'], depth: ['neck_depth'], rib: ['rib'], axis: [] }[k]) { delete S.own[n]; delete S.tape[n]; }
+  const keep = { P: S.fit.P, depth: S.fit.depth }, go = () => api('pose', post({ id: pid, ...keep }));
+  await work('Пересчитываю…', async () => {
+    let r; try { if (!pid) throw Object.assign(Error(), { code: 404 }); r = await go(); } catch (e) { // программу перезапускали: развернём фото ещё раз, точки оставим
+      if (e.code !== 404) throw e; const now = S.img; Object.assign(S, { img: S.flat.img, taps: S.flat.taps, box: S.flat.box });
+      try { await again(); pid = (await api('stitches', post({ id: pid, focal: S.focal || null }))).id; } finally { Object.assign(S, { img: now, taps: [], box: null }); } r = await go(); }
+    S.fit = r; tex = null; say('Готово. Сравните синюю линию с вещью');
+  });
+  refresh();
 }
 // Рамка: провести по фото. Короткое касание: тап
 let drag = null;
 const at = e => { const b = $('img').getBoundingClientRect(), q = S.img.w / b.width, lim = (v, m) => Math.round(Math.max(0, Math.min(m - 1, v))); return [lim((e.clientX - b.left) * q, S.img.w), lim((e.clientY - b.top) * q, S.img.h)]; };
 const frame = ([a, b], [c, d]) => [Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)], small = ([a, b, c, d]) => Math.max(c - a, d - b) < S.img.w * .04;
-$('stage').onpointerdown = e => { if (!busy && S.img && e.isPrimary) { drag = [at(e), at(e)]; try { $('stage').setPointerCapture(e.pointerId); } catch { } } };
-$('stage').onpointermove = e => { if (drag) { drag[1] = at(e); const f = frame(...drag); rubber(sign < 2 && !S.contour && !small(f) ? f : null); } };
-$('stage').onpointercancel = () => { drag = null; rubber(null); };
+$('stage').onpointerdown = e => { if (S.flat) { if (!busy && e.isPrimary) { const [x, y] = at(e), P = S.fit.P; held = null; let m = S.img.w * .06; for (const [k, [u, v]] of Object.entries(spots())) for (const g of [1, -1]) { const d = Math.hypot(P.x + g * (u - P.x) - x, v - y); if (d < m) { m = d; held = [k, g]; } } if (held) { e.preventDefault(); try { $('stage').setPointerCapture(e.pointerId); } catch { } } } return; } if (!busy && S.img && e.isPrimary) { drag = [at(e), at(e)]; try { $('stage').setPointerCapture(e.pointerId); } catch { } } };
+$('stage').onpointermove = e => { if (held) { const [x, y] = at(e), [k, g] = held; pull(k, k === 'axis' ? x : S.fit.P.x + g * (x - S.fit.P.x), y); return sketch(); } if (drag) { drag[1] = at(e); const f = frame(...drag); rubber(sign < 2 && !S.contour && !small(f) ? f : null); } };
+$('stage').onpointercancel = () => { if (held) { held = null; refresh(); } drag = null; rubber(null); };
 $('stage').onpointerup = () => {
+  if (held) { const k = held[0]; held = null; return drop(k); }
   if (!drag) return; const f = frame(...drag), p = drag[0]; drag = null; rubber(null); if (busy) return;
   if (sign === 2) return lowest(...p); if (sign === 3) return bySheet(...p);
   if (!S.contour && !small(f)) { S.box = f; S.taps = []; return cut(); }
@@ -111,6 +155,11 @@ $('byhand').onclick = () => { S.cm = 0; refresh(); $('real').focus(); };
 const mode = v => { sign = v; $('sheet').setAttribute('aria-pressed', v === 3); $('low').setAttribute('aria-pressed', v === 2); $('more').setAttribute('aria-pressed', v === 1); $('less').setAttribute('aria-pressed', v === 0); };
 $('more').onclick = () => mode(1); $('less').onclick = () => mode(0);
 $('low').onclick = () => { mode(2); say('Нажмите на самую нижнюю точку выреза'); };
+const dotted = () => { const r = Math.max(S.img.w, S.img.h) / 80, P = S.fit.P, p = spots(); return Object.entries(p).map(([k, [x, y]]) => (k === 'depth' || k === 'axis' ? [x] : [x, 2 * P.x - x]).map((u, i) => `<circle cx="${u}" cy="${y}" r="${i ? r * .6 : r}" fill="${k === 'axis' || k === 'rib' ? '#ffd23f' : '#fff'}" stroke="#1769ff" stroke-width="${r * .4}"/>`).join('')).join(''); };
+function sketch() { // быстрый набросок, пока точку тянут
+  const P = S.fit.P, p = spots(), half = ['neck', 'shoulder', 'chest', 'hem'].map(k => p[k]), all = [...half, ...half.slice().reverse().map(([x, y]) => [2 * P.x - x, y]), [P.x - P.neck * .6, p.depth[1]], [P.x + P.neck * .6, p.depth[1]]];
+  $('over').innerHTML = `<path d="${line(all)}" fill="none" stroke="#1769ff" stroke-width="${S.img.w / 300}"/>` + dotted();
+}
 $('undo').onclick = () => { if (!S.taps.pop()) S.box = null; cut(); };
 $('redo').onclick = () => { S.contour = S.fit = tex = S.box = null; S.taps = []; refresh(); lock(); say(ASK); };
 $('turn').onclick = async () => { if (!busy) take(await (await fetch(S.img.url)).blob(), 1); };
@@ -123,16 +172,18 @@ async function overlay() {
   if (!S.img) return; const { w, h } = S.img, r = Math.max(w, h) / 110, o = $('over'), no = ++turnNo; o.setAttribute('viewBox', `0 0 ${w} ${h}`);
   let s = S.contour ? `<path d="${line(S.contour)}" fill="#ff5a36" fill-opacity=".14" stroke="#ff5a36" stroke-width="${r * .35}"/>` : '';
   const dots = S.taps.map(([x, y, k]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${k ? '#fff' : '#17211f'}" stroke="${k ? '#17211f' : '#fff'}" stroke-width="${r * .35}"/>`).join('');
-  o.innerHTML = s + dots; $('legend').hidden = !(S.contour && K && S.fit); $('legend').lastElementChild.lastChild.textContent = S.target ? 'выкройка по схеме, другой размер' : 'выкройка по схеме';
+  o.innerHTML = s + dots; $('legend').hidden = !((S.contour || S.flat) && K && S.fit); $('legend').lastElementChild.lastChild.textContent = S.target ? 'выкройка по схеме, другой размер' : 'выкройка по схеме';
+  if (S.flat && S.fit) o.innerHTML += dotted();
   if (!S.fit || !K) return;
   const q = cmPx(), b = back(K), px = Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v * q]));
   try { const d = await api('outline', post({ P: S.fit.P, px, raglan: K.raglan || K.yoke, vee: K.vee })); if (no !== turnNo) return;
-    o.innerHTML = s + [...d.parts.map(p => line(p)), line(d.neck, false)].map(p => `<path d="${p}" fill="none" stroke="#1769ff" stroke-width="${r * .4}" stroke-dasharray="${r * 1.4} ${r * .7}"/>`).join('') + dots;
+    o.innerHTML = s + [...d.parts.map(p => line(p)), line(d.neck, false)].map(p => `<path d="${p}" fill="none" stroke="#1769ff" stroke-width="${r * .4}" stroke-dasharray="${r * 1.4} ${r * .7}"/>`).join('') + dots + (S.flat ? dotted() : '');
   } catch { }
 }
 
 // ---------- мерки и расчёт ----------
-const cmPx = () => S.cm || S.fit.px[S.what] / +S.real; // пикселей в сантиметре
+const sized = () => num(S.real) && +S.real >= 10 && +S.real <= 150;
+const cmPx = () => S.cm || (S.flat && !sized() ? S.flat.stitch * S.gs / 10 : S.fit.px[S.what] / +S.real); // пикселей в сантиметре
 function fromPhoto() {
   const q = cmPx(), m = {}; for (const k in DIMS) if (k !== 'rib' && k !== 'band') m[k] = S.fit.px[k] / q;
   m.rib = Math.min(6, m.length * .08); m.band = 3; m.collar = Math.max(m.collar, 2.5); m.neck_back = Math.min(m.neck_back, 4); m.neck_depth = Math.max(m.neck_depth, m.neck_back);
@@ -140,7 +191,10 @@ function fromPhoto() {
   if (S.neckline === 'v') m.neck_depth = Math.max(m.neck_depth, m.neck * .95);
   // втачной рукав сидит на плече: по силуэту шов не виден, берём обычную долю ширины, размах вещи сохраняем
   if ((S.cut === 'setin' || S.cut === 'none') && m.shoulders > m.chest * .86) { m.sleeve += (m.shoulders - m.chest * .8) / 2; m.shoulders = m.chest * .8; }
-  for (const k in m) m[k] = Math.round(m[k] * 2) / 2; if (!S.cm) m[S.what] = +S.real;
+  if (S.flat) { // рукава на таком фото не измерить: обычная длина от середины спины до запястья
+    m.rib = Math.max(.5, S.flat.rib / q); m.sleeve = Math.max(10, 75 * Math.min(1, m.chest / 42) ** .8 - m.shoulders / 2); m.cuff = m.puff = Math.min(13, Math.max(6, m.chest * .2));
+  }
+  const fine = S.flat ? 10 : 2; for (const k in m) m[k] = Math.round(m[k] * fine) / fine; if (!S.cm && sized()) m[S.what] = +S.real;
   if (S.target !== '' && +S.target >= 20 && +S.target <= 95) { const g = grade(m, +S.target); for (const k in g) m[k] = Math.round(g[k] * 2) / 2; }
   return m;
 }
@@ -148,14 +202,16 @@ function fromPhoto() {
 const TAPE = ['length', 'chest', 'hem', 'shoulders', 'neck', 'armhole', 'upper', 'sleeve', 'cuff'], gauge = () => [S.gs, S.gr, S.how].join('/');
 const unsure = m => TAPE.filter(k => used(k) && !(num(S.tape[k]) && +S.tape[k] === +m[k])).length + (S.swatch === gauge() ? 0 : 1);
 function gate(m) {
-  for (const k of TAPE) { const e = $('t_' + k); e.parentElement.hidden = !used(k); e.placeholder = `с фото ${String(m[k]).replace('.', ',')}`; if (document.activeElement !== e) e.value = num(S.tape[k]) && +S.tape[k] === +m[k] ? S.tape[k] : ''; }
+  for (const k of TAPE) { const e = $('t_' + k); e.parentElement.hidden = !used(k); e.placeholder = `${S.flat && ['sleeve', 'cuff'].includes(k) ? 'обычно' : 'с фото'} ${String(m[k]).replace('.', ',')}`; if (document.activeElement !== e) e.value = num(S.tape[k]) && +S.tape[k] === +m[k] ? S.tape[k] : ''; }
   $('swatch').checked = S.swatch === gauge(); $('swatched').textContent = `Образец связан и отпарен, в 10 см получилось ${S.gs} ${hook() ? pl(+S.gs, 'столбик', 'столбика', 'столбиков') : pl(+S.gs, 'петля', 'петли', 'петель')} и ${S.gr} ${pl(+S.gr, 'ряд', 'ряда', 'рядов')}`;
   const left = unsure(m); $('ready').textContent = left ? `Пока это черновик, вязать рано. Осталось проверить: ${left}` : K.warn.length ? 'Мерки и образец проверены. Осталось замечание выше, под мерками' : 'Мерки и образец проверены'; $('gate').classList.toggle('done', !left);
 }
 const num = v => String(v).trim() !== '' && Number.isFinite(+v);
 function refresh() {
-  $('right').hidden = !S.fit; const ok = S.fit && (S.cm || num(S.real) && +S.real >= 10 && +S.real <= 150);
+  $('right').hidden = !S.fit; const ok = S.fit && (S.cm || S.flat || sized());
   const errs = [], warns = []; K = null;
+  $('counted').hidden = !S.flat; $('a4').hidden = !!S.flat; $('knit').hidden = !S.fit || !!S.cm; $('knit').textContent = S.flat ? 'Вернуть исходное фото' : 'Развернуть по петлям'; $('undo').hidden = $('turn').hidden = !!S.flat;
+  if (S.flat) { const f = S.flat, n = Math.round(S.fit.px.chest / f.stitch), r = Math.round(S.fit.px.length / f.row), k = 10 * cmPx() / f.stitch; $('counted').textContent = `На вещи ${n} ${pl(n, 'петля', 'петли', 'петель')} в ширину и ${r} ${pl(r, 'ряд', 'ряда', 'рядов')} в высоту. ` + (sized() ? `Её плотность: ${cm(k)} петли и ${cm(k * f.stitch / f.row)} ряда в 10 см.` : 'Схема повторит её петля в петлю. Если знаете настоящий размер, впишите его ниже.') + ' Рукав целиком по такому фото не измерить: его длину и ширину манжеты впишите сами.'; }
   $('sheeted').hidden = !S.cm; $('hand').hidden = !!S.cm;
   if (S.fit && num(S.real) && !ok) errs.push('Проверьте длину: от 10 до 150 см');
   const base = ok ? fromPhoto() : null, m = { ...base, ...S.own };
@@ -172,9 +228,9 @@ function refresh() {
     }
   }
   $('msg').innerHTML = [...errs.map(t => `<p class="err">${t}</p>`), ...warns.map(t => `<p>${t}</p>`)].join('');
-  $('low').hidden = !ok; $('tones').hidden = S.motif === 'none';
+  $('low').hidden = !ok || !!S.flat; $('tones').hidden = S.motif === 'none';
   $('result').hidden = $('nowbar').hidden = !K; if (K) gate(m);
-  if (K) { if (!list().some(l => l[0] === S.p)) S.p = list()[0][0]; Z = colorize(); pieces(); wool(); steps(); draw(); }
+  if (K) { if (!list().some(l => l[0] === S.p)) S.p = list()[0][0]; Z = repaint(colorize()); pieces(); wool(); steps(); draw(); }
   overlay(); save();
 }
 $('dims').innerHTML = Object.entries(DIMS).map(([k, [t]]) => `<label><span>${t}</span><input id="d_${k}" type="number" inputmode="decimal" step="0.5"></label>`).join('');
@@ -200,10 +256,18 @@ function colorize() {
     return n > 3 ? a.map(v => v / n) : null;
   };
   const grid = (P, f, all) => P.rows.map((r, i) => Array.from({ length: P.W }, (_, x) => r.seg.some(([a, b]) => x >= a && x < b) ? f((x + .5 - P.mid0) / s, (all - i - .5) / q) : null));
-  const half = Math.max(F.chest, F.hem), chest = K.W / s, body = (u, v) => look(tex[0], .5 + u / chest * F.chest / half, v / (K.T / q));
+  const half = Math.max(F.chest, F.hem), chest = K.W / s; let body = (u, v) => look(tex[0], .5 + u / chest * F.chest / half, v / (K.T / q));
+  if (S.flat) { // петля схемы ложится точно на петлю фото; сдвиг сетки подбираем так, чтобы внутри клеток было меньше смеси цветов
+    // плотность почти как у вещи: считаем петлями и рядами, а не сантиметрами, иначе к низу набегает лишний ряд
+    const { stitch, row } = S.flat, even = (a, b) => Math.abs(a / b - 1) < .06, one = even(S.fit.px.chest / stitch, K.W) && even(S.fit.px.length / row, K.T), ux = one ? s * stitch : k, vy = one ? q * row : k;
+    const put = (dx, dy) => (u, v) => [.5 + (u * ux + dx * stitch) / 2 / half, (v * vy + dy * row) / F.length], im = tex[0], mess = f => {
+      let t = 0; for (let y = Math.round(.06 * K.T); y < .9 * K.T; y++) for (let x = -K.W * .35; x < K.W * .35; x++) { const c = [[-.34, -.2], [0, -.2], [.34, -.2], [-.34, .2], [0, .2], [.34, .2]].map(([i, j]) => { const [a, b] = f((Math.round(x) + i) / s, (Math.round(y) + .5 + j) / q), p = 4 * (Math.round(b * im.height) * im.width + Math.round(a * im.width)); return [im.data[p] - im.data[p + 1], im.data[p + 1] - im.data[p + 2]]; }); for (const z of [0, 1]) { const w = Math.max(...c.map(v => v[z])) - Math.min(...c.map(v => v[z])); if (w > 60) t += Math.min(160, w); } } return t; };
+    let best = [Infinity]; for (let i = -5; i < 5; i++) for (let j = -5; j < 6; j++) { const f = put(i / 10, j / 10), v = mess(f); if (v < best[0]) best = [v, f, i / 10, j / 10]; } S.flat.shift = best.slice(2);
+    body = (u, v) => look(im, ...best[1](u, v));
+  }
   for (const n of ['front', 'left', 'right']) if (K.parts[n]) parts[n] = grid(K.parts[n], body, K.T);
   if (S.motif === 'stripes') { // полосы берём с переда: спинка такая же, рукав совпадает с корпусом у подмышки
-    const main = parts.front || parts.left, z = Color.paint({ main }, 'stripes', +S.colors); if (!z) return null;
+    const main = parts.front || parts.left, z = Color.paint({ main }, 'stripes', +S.colors || 2); if (!z) return null;
     const at = Color.extend(z.cells.main.map(r => r[0])), to = K.up ? K.under : K.L, fill = (P, f) => P.rows.map((_, i) => Array(P.W).fill(f(i)));
     const cells = { back: fill(K.parts.back, at) }; if (K.parts.yoke) cells.yoke = fill(K.parts.yoke, i => at(K.A + K.parts.yoke.rows.slice(0, i + 1).filter(r => !r.short).length)); if (K.parts.sleeve) cells.s1 = cells.s2 = fill(K.parts.sleeve, i => at(K.A - 1 + i - to));
     for (const n of ['front', 'left', 'right']) if (K.parts[n]) cells[n] = fill(K.parts[n], at);
@@ -211,11 +275,24 @@ function colorize() {
   }
   const wide = Math.max(S.fit.px.upper, S.fit.px.puff) * 1.15, grow = chest / (S.fit.px.chest / k);
   if (K.parts.sleeve) for (const n of [1, 2]) parts['s' + n] = grid(K.parts.sleeve, (u, v) => look(tex[n], Math.abs(u) / grow * k / wide, (seam + v) / (seam + K.L / q)), K.L);
-  const z = Color.paint(parts, S.motif, +S.colors); // резинка снизу одного цвета: там на фото только тени подворота
+  const z = Color.paint(parts, S.motif, +S.colors || 16); // резинка снизу одного цвета: там на фото только тени подворота
   if (z) for (const [n, rows] of Object.entries(z.cells)) { const P = part(n), k = P.rows.filter(r => r.rib).length, c = {}; rows.slice(0, k).flat().forEach(v => { c[v] = (c[v] || 0) + 1; }); const main = +Object.entries(c).sort((a, b) => b[1] - a[1])[0][0]; for (let i = 0; i < k; i++) rows[i].fill(main); }
   return z;
 }
-const LETTERS = 'АБВГДЕ', rgb = c => `rgb(${c.join()})`, onto = c => c[0] * .3 + c[1] * .59 + c[2] * .11 > 130 ? '#000' : '#fff';
+// Карандаш: петли, перекрашенные рукой. Относятся к одному размеру и набору цветов
+let pen = null;
+const sort = () => [S.motif, S.colors, K.W, K.T, JSON.stringify(S.fit.P)].join();
+function repaint(z) {
+  if (!z || S.motif !== 'picture') { pen = null; return z; }
+  if (S.fixes.key === sort()) for (const [k, c] of Object.entries(S.fixes.cells)) { const [p, i, x] = k.split(' '); const r = z.cells[p]?.[i]; if (r && c < z.colors.length) r[x] = c; }
+  return z;
+}
+function pens() {
+  $('pens').hidden = !Z || S.motif !== 'picture' || S.p === 'back'; if ($('pens').hidden) { pen = null; return; }
+  $('pens').innerHTML = '<span>Карандаш:</span>' + Z.colors.map((c, i) => `<button data-c="${i}" aria-pressed="${pen === i}" aria-label="Цвет ${LETTERS[i]}">${chip(i)}</button>`).join('') + `<button data-c="" aria-pressed="${pen === null}">Отмечать ряды</button>`;
+}
+$('pens').onclick = e => { const b = e.target.closest('[data-c]'); if (b) { pen = b.dataset.c === '' ? null : +b.dataset.c; pens(); } };
+const LETTERS = 'АБВГДЕЖЗИКЛМНПРС', rgb = c => `rgb(${c.join()})`, onto = c => c[0] * .3 + c[1] * .59 + c[2] * .11 > 130 ? '#000' : '#fff';
 const chip = i => `<i class="y" style="background:${rgb(Z.colors[i])};color:${onto(Z.colors[i])}">${LETTERS[i]}</i>`;
 // ряд словами: цвета в том порядке, в каком вяжут (лицевой ряд справа налево)
 function rowHTML(P, i, key) {
@@ -302,12 +379,12 @@ function chart() {
   x.fillStyle = ink; x.font = '500 12px system-ui,sans-serif'; for (let a = 10; a <= n; a += 10) { const y = 8 + H - (a - .5) * ch; x.textAlign = 'right'; x.fillText(a, 25, y); x.textAlign = 'left'; x.fillText(a, 33 + P.W * cw, y); }
   x.fillStyle = css.backgroundColor; x.globalAlpha = .6; if (d) x.fillRect(29, 4 + H - d * ch, P.W * cw, d * ch); x.globalAlpha = 1;
   if (d < n) { x.strokeStyle = ink; x.lineWidth = 2; x.strokeRect(28, 4 + H - (d + 1) * ch - 1, P.W * cw + 2, ch + 2); }
-  c._g = { H, ch }; return 4 + H - (d + 1) * ch;
+  c._g = { H, ch, cw }; return 4 + H - (d + 1) * ch;
 }
 function draw() {
   const halt = stops(part(), K), size = v => `ширина ${cm(v.width)} см, высота ${cm(v.height)} см`;
   const P = part(), n = P.rows.length, d = S.done[S.p] = Math.min(S.done[S.p] || 0, n), name = list().find(l => l[0] === S.p)[1];
-  $('pname').textContent = name;
+  $('pname').textContent = name; pens();
   $('parts').innerHTML = list().map(([k, t]) => { const l = part(k).rows.length, q = Math.min(S.done[k] || 0, l); return `<button data-k="${k}" aria-pressed="${k === S.p}">${t}${q === l ? ' ✓' : q ? ` ${q}/${l}` : ''}</button>`; }).join('');
   $('rows').innerHTML = P.rows.map((r, i) => `<li><button data-i="${i}" aria-pressed="${i < d}" class="${r.d.length ? 'act' : ''}${i === d ? ' cur' : ''}"><span class="n">${i + 1}</span><span class="t">${rowHTML(P, i, S.p)}${halt[i] ? `<em>Измерьте: ${size(halt[i])}</em>` : ''}</span><span class="c">${count(r)}</span></button></li>`).join('');
   const y = chart(); $('cbox').scrollTop = y - $('cbox').clientHeight / 2; $('rbox').scrollTop = $('rows').children[Math.min(d, n - 1)].offsetTop - $('rbox').clientHeight / 2;
@@ -318,14 +395,16 @@ function draw() {
 const to = n => { S.done[S.p] = Math.max(0, Math.min(part().rows.length, n)); draw(); save(); }, tap = i => to((S.done[S.p] || 0) === i + 1 ? i : i + 1);
 $('parts').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { S.p = b.dataset.k; draw(); save(); document.querySelector(`[data-k="${S.p}"]`).focus(); } };
 $('rows').onclick = e => { const b = e.target.closest('[data-i]'); if (b) { tap(+b.dataset.i); $('rows').children[+b.dataset.i].firstChild.focus({ preventScroll: true }); } };
-$('chart').onclick = e => { const g = $('chart')._g, i = Math.floor((4 + g.H - e.offsetY) / g.ch); if (i >= 0 && i < part().rows.length) tap(i); };
+$('chart').onclick = e => { const g = $('chart')._g, i = Math.floor((4 + g.H - e.offsetY) / g.ch); if (i < 0 || i >= part().rows.length) return; if (pen === null) return tap(i);
+  const x = Math.floor((e.offsetX - 29) / g.cw); if (!part().rows[i].seg.some(([a, b]) => x >= a && x < b)) return;
+  if (S.fixes.key !== sort()) S.fixes = { key: sort(), cells: {} }; S.fixes.cells[[S.p, i, x].join(' ')] = pen; Z.cells[S.p][i][x] = pen; wool(); draw(); save(); };
 $('back').onclick = () => to((S.done[S.p] || 0) - 1);
 $('ok').onclick = () => { const d = S.done[S.p] || 0; if (d < part().rows.length) return to(d + 1); const x = list()[list().findIndex(l => l[0] === S.p) + 1]; if (x) { S.p = x[0]; draw(); save(); } else $('steps').scrollIntoView({ block: 'center' }); };
 $('zi').onclick = () => { zoom = Math.min(6, zoom + 1); draw(); }; $('zo').onclick = () => { zoom = Math.max(0, zoom - 1); draw(); };
 $('print').onclick = () => print(); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => K && draw()); let lw = innerWidth; addEventListener('resize', () => { if (innerWidth !== lw && K) { lw = innerWidth; draw(); } });
 
-function show() {
-  const on = !!S.img; $('app').classList.toggle('empty', !on); $('drop').hidden = on; $('work').hidden = !on; mode(1);
+function show(aim = true) {
+  const on = !!S.img; $('app').classList.toggle('empty', !on); $('drop').hidden = on; $('work').hidden = !on; if (aim) mode(1);
   if (on) $('img').src = S.img.url; for (const k of ['what', 'real', 'gs', 'gr', 'how', ...Object.keys(SHAPES)]) $(k).value = S[k]; lock();
 }
 show(); refresh(); if (S.img) say(S.fit ? 'Продолжаем с прошлого раза' : ASK);

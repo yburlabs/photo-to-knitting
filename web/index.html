@@ -14,7 +14,7 @@
       <div class="bar">
         <button id="redo">Обвести рамкой</button><button id="more" aria-pressed="true">Добавить кусок</button><button id="less" aria-pressed="false">Убрать лишнее</button>
         <button id="low" aria-pressed="false" hidden>Указать низ выреза</button>
-        <button id="undo">Отменить</button><button id="turn">Повернуть</button><button id="other">Другое фото</button>
+        <button id="undo">Отменить</button><button id="knit">Развернуть по петлям</button><button id="turn">Повернуть</button><button id="other">Другое фото</button>
       </div>
       <ul class="legend" id="legend" hidden><li><i class="l1"></i>вырезанная вещь</li><li><i class="l2"></i>выкройка по схеме</li></ul>
     </div>
@@ -23,9 +23,10 @@
     <div id="sizebox">
       <h2>Размер</h2>
       <div id="sheeted" hidden><p>Размеры сняты по листу А4, фото выровнено.</p><button id="byhand">Измерить вручную</button></div>
-      <div id="hand"><p>Если рядом с вещью лежит лист А4, нажмите кнопку, а потом на лист. Мерить ничего не нужно.</p>
+      <p id="counted" hidden></p>
+      <div id="hand"><div id="a4"><p>Если рядом с вещью лежит лист А4, нажмите кнопку, а потом на лист. Мерить ничего не нужно.</p>
       <button id="sheet" aria-pressed="false">На фото есть лист А4</button>
-      <p class="or">Или измерьте вещь сантиметром в одном месте. Длину мерьте от плеча у самой горловины до низа.</p>
+      <p class="or">Или измерьте вещь сантиметром в одном месте. Длину мерьте от плеча у самой горловины до низа.</p></div>
       <div class="grid two">
         <label><span>Что измерили</span><select id="what"><option value="length">Длина от шеи до низа</option><option value="chest">Ширина под мышками</option><option value="sleeve">Рукав от плеча до края</option></select></label>
         <label><span>Сколько, см</span><input id="real" type="number" inputmode="decimal" step="0.5" min="10" max="150" placeholder="например, 62"></label>
@@ -51,7 +52,7 @@
       <h3>Рисунок</h3>
       <div class="grid two wide">
         <label><span>Перенести с фото</span><select id="motif"><option value="none">Нет, один цвет</option><option value="stripes">Полосы</option><option value="picture">Рисунок по петлям</option></select></label>
-        <label id="tones"><span>Сколько цветов</span><select id="colors"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+        <label id="tones"><span>Сколько цветов</span><select id="colors"><option value="auto">Подобрать</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option><option>13</option><option>14</option><option>15</option><option>16</option></select></label>
       </div>
       <details><summary>Мерки, см</summary><p>Сняты с фото. Исправьте, если измерили точнее.</p><div class="grid three" id="dims"></div><button id="reset">Вернуть с фото</button></details>
       <div id="msg" role="status"></div>
@@ -68,6 +69,7 @@
     <div class="head"><h2 id="pname"></h2><div class="bar" id="parts" role="group" aria-label="Детали"></div></div>
     <div class="cols">
       <div><div class="bar zoom"><button id="zo" aria-label="Мельче">−</button><button id="zi" aria-label="Крупнее">+</button><span>Нажмите на ряд, чтобы отметить до него</span></div>
+        <div class="bar" id="pens" hidden role="group" aria-label="Цвет карандаша"></div>
         <div class="box" id="cbox"><canvas id="chart" role="img" aria-label="Схема детали по клеткам"></canvas></div></div>
       <div class="box" id="rbox" tabindex="0" aria-label="Ряды"><ol id="rows"></ol></div>
     </div>

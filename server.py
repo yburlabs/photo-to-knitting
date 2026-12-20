@@ -2,7 +2,7 @@
 # requires-python = ">=3.11,<3.14"
 # dependencies = [
 #   "fastapi==0.168.3", "uvicorn==0.54.0", "python-multipart==0.0.32",
-#   "rembg[cpu]==2.0.94", "garmentiq==0.0.4.11", "cma==4.6.0", "pooch", "tqdm",
+#   "rembg[cpu]==2.0.94", "garmentiq==0.0.4.11", "cma==4.6.0", "pooch", "scipy", "tqdm",
 # ]
 # ///
 """Фото вещи → контур → мерки. Расчёт петель живёт в web/pattern.js и работает в браузере."""
@@ -22,6 +22,7 @@ from PIL import Image, ImageOps
 from pydantic import BaseModel
 
 import sheet
+import stitches
 from fit import fit, measures
 from shape import flatten, from_short, front_neck, outline
 
@@ -92,8 +93,8 @@ def clean(mask, taps=()):
     return m > 0
 
 
-def webp(rgba):
-    k = min(1, 420 / max(rgba.shape[:2]))
+def webp(rgba, limit=420):
+    k = min(1, limit / max(rgba.shape[:2]))
     b = io.BytesIO()
     Image.fromarray(cv2.resize(rgba, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)).save(b, "WEBP", quality=88)
     return "data:image/webp;base64," + base64.b64encode(b.getvalue()).decode()
@@ -299,9 +300,7 @@ def by_sheet(c: Sheet):
     flat = cv2.warpPerspective(p["rgb"], A, size, borderValue=(128, 128, 128))
     ys, xs = np.where(cv2.warpPerspective(p["mask"].astype(np.uint8), A, size) > 0)
     img = Image.fromarray(flat)
-    b = io.BytesIO()
-    img.save(b, "JPEG", quality=90)
-    return dict(id=keep(img, touches(p["mask"])), url="data:image/jpeg;base64," + base64.b64encode(b.getvalue()).decode(), w=size[0], h=size[1],
+    return dict(id=keep(img, touches(p["mask"])), url=jpeg(img), w=size[0], h=size[1],
                 cm=scale, tilt=tilt, box=[int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())])
 
 
@@ -317,6 +316,53 @@ def measure(key: str, bare: bool = False):
 def draw(d: Draw):
     Q, seam = redraw(d.P, d.px, d.raglan)
     return dict(parts=[q.round(1).tolist() for q in outline(Q, seam)], neck=front_neck(Q, d.px["neck_depth"], d.vee).round(1).tolist())
+
+
+class Knit(BaseModel):
+    id: str
+    focal: float | None = None
+
+
+def jpeg(img):
+    b = io.BytesIO()
+    img.save(b, "JPEG", quality=90)
+    return "data:image/jpeg;base64," + base64.b64encode(b.getvalue()).decode()
+
+
+@app.post("/api/stitches")
+def by_stitches(c: Knit):
+    """Вязаная вещь крупным планом: считает петли прямо на фото и разворачивает её, даже если снято сбоку или обрезано."""
+    p = find(c.id)
+    h, w = p["rgb"].shape[:2]
+    m = p["mask"] if p["mask"] is not None else np.ones((h, w), bool)
+    r = stitches.unroll(p["rgb"], m, c.focal and c.focal * float(np.hypot(w, h)))
+    if r is None:
+        raise HTTPException(422, "Петли на фото не разглядеть. Нужна лицевая гладь крупно и резко")
+    P, depth, rib = stitches.guess(r)
+    key = uuid.uuid4().hex
+    photos[key] = dict(rgb=r["rgb"], sam=None, mask=r["mask"], cropped=touches(m))
+    while len(photos) > 3:
+        photos.popitem(last=False)
+    return dict(id=key, url=jpeg(Image.fromarray(r["rgb"])), w=r["rgb"].shape[1], h=r["rgb"].shape[0], stitch=r["stitch"], row=r["row"],
+                rows=r["rows"], P=P, depth=depth, rib=rib)
+
+
+class Pose(BaseModel):
+    id: str
+    P: dict[str, float]
+    depth: float
+    focal: float | None = None
+
+
+@app.post("/api/pose")
+def pose(c: Pose):
+    """Точки поставлены рукой: мерки и рисунок переда по ним."""
+    p = find(c.id)
+    px = measures(dict(P=c.P, depth=c.depth))
+    front = flatten(p["rgb"], p["mask"], c.P, max(px["upper"], px["puff"]) * 1.15)[0][0]
+    empty = np.zeros((8, 8, 4), np.uint8)  # рукава на такой картинке искажены, рисунок с них не берём
+    med = np.median(p["rgb"][p["mask"]], axis=0).astype(int).tolist()
+    return dict(P=c.P, depth=c.depth, iou=1, kind="long", px=px, tex=[webp(front, 1100), webp(empty), webp(empty)], ext=0, color=med, cropped=[])
 
 
 app.mount("/", StaticFiles(directory=ROOT / "web", html=True))

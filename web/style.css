@@ -31,3 +31,4 @@ details{margin:22px 0 0;border-top:1px solid var(--line);padding-top:12px}summar
 .or{margin-top:16px}
 #gate{border:2px solid var(--bad);border-radius:14px;padding:18px 20px;margin-bottom:36px}#gate.done{border-color:var(--hot)}#ready{font-weight:600;color:var(--bad)}#gate.done #ready{color:var(--hot)}
 .tick{display:flex;gap:10px;align-items:center;margin-top:16px;min-height:44px}.tick input{width:24px;height:24px;flex:none;accent-color:var(--hot)}.tick span{margin:0}em{display:block;font-style:normal;font-weight:500;font-size:14px}#rows em{color:var(--hot)}
+#pens{margin-bottom:10px;color:var(--soft);gap:6px}#pens button{min-width:44px;padding:6px 10px;color:var(--ink)}#pens button[aria-pressed=true]{border-color:var(--hot);box-shadow:0 0 0 1px var(--hot)}#pens .y{margin:0}#counted{font-weight:600}

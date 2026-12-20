@@ -8,6 +8,7 @@ Personal tool, no commerce. Keep it small: no accounts, no database, no build st
 - `tests/knitter.test.js` knits from the row words alone. New wording needs a new rule there; never let it read the numbers behind the words.
 - `tests/published.test.js` compares stitch counts with published patterns that people have knitted. Only numbers are taken from them.
 - A better overlap with the outline does not mean better sizes: the fit can hide sleeves under the body. Look at the overlay on real photos before you trust the number.
+- `stitches.py` refuses a photo when the lattice is unclear. Keep it that way: a wrong stitch count looks convincing.
 - No language model in the calculation.
 
 Work is done when these pass:

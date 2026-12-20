@@ -6,6 +6,15 @@ Photo of a sweater in, flat knitting pattern with rows out. Everything runs on y
 
 ![The front as a colour chart taken from the photo, with the rows next to it](docs/chart.jpg)
 
+## Close, tilted or cropped photos
+
+When the garment is knitted in stockinette and the stitches are visible, the program reads them from the photo (`stitches.py`). It finds the lattice of stitches and rows in the local spectrum, counts along it by phase, and unrolls the garment so that every stitch has the same width. No ruler is needed: the pattern repeats the garment stitch for stitch, or scales to one size you enter. The cropped half is taken from the other side by symmetry, and the points can be dragged.
+
+- On drawn fabric of 70 × 96 stitches, turned by up to 18° and tilted by up to 30°, the count is within one stitch.
+- On the one real close-up tried, the straight lines of the garment stay within 3 rows of 118, and two independent readings of the half width give 38.6 and 39.6 stitches.
+- Sleeves outside the frame cannot be measured. The page fills in a usual length and asks for a tape.
+- Photos where the stitches are too small are refused, not guessed.
+
 ## Run
 
 You need [uv](https://docs.astral.sh/uv/) (`brew install uv` on a Mac).

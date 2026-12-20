@@ -61,7 +61,7 @@
     }
     // Вырез: первый ряд, сколько закрыть в середине и в каких рядах убавлять
     function neckline(depth, v, nw) {
-      const nd = Math.max(sd + 2, Math.max(4, even(depth * q))), K = T - nd + 1, least = open && v !== null ? gap : 1;
+      const nd = Math.max(4, even(depth * q)), K = T - nd + 1, least = open && v !== null ? gap : 1;
       if (v) { const mid = least, dec = (nw - mid) / 2, at = dec >= 0 && dense(dec, K + 2, T); return { nd, K, mid, dec, at: at || [], bad: !at || K < rib + 3 }; }
       let mid = Math.max(3, least, odd(nw * 0.45)), dec = (nw - mid) / 2;
       const room = Math.floor((nd - 1) / 2); // убавки через ряд, выше горловина идёт прямо

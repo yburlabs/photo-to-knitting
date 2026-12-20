@@ -97,14 +97,62 @@
     return i => { while (i < 0) i += p; while (i >= H) i -= p; return c[i]; };
   }
 
+  // В рисунке тонкая линия в одну петлю — это буква, а не шум. Меняем только петлю, рядом с которой нет ни одной такой же
+  const lonely = rows => rows.map((r, y) => r.map((c, x) => {
+    if (c < 0) return c; const near = [-1, 0, 1].flatMap(j => [-1, 0, 1].map(i => i || j ? rows[y + j]?.[x + i] : -1)).filter(v => v >= 0); if (near.includes(c)) return c;
+    const n = {}; for (const v of near) n[v] = (n[v] || 0) + 1; return +(Object.entries(n).sort((a, b) => b[1] - a[1])[0] || [c])[0];
+  }));
+  // Рисунок по петлям. Основная пряжа в складках темнеет и уходит в другой оттенок: узнаём её по тону,
+  // по ней же считаем, как лежит свет, и убираем тень с остальных цветов. Палитру берём с чистых петель, без смеси на границах
+  function picture(parts, n) {
+    const C = {}, hue = {}; let all = [];
+    for (const k in parts) { C[k] = parts[k].map(r => r.map(p => p && lab(p))); all = all.concat(C[k].flat().filter(Boolean)); }
+    if (!all.length) return null;
+    for (const p of all) { const key = [Math.round(p[1] / 8), Math.round(p[2] / 8)].join(); (hue[key] ||= []).push(p); }
+    const top = Object.values(hue).reduce((a, b) => b.length > a.length ? b : a), mean = (a, i) => a.reduce((t, p) => t + p[i], 0) / a.length, chroma = p => Math.hypot(p[1], p[2]);
+    let m = [0, 1, 2].map(i => mean(top, i)), strong = chroma(m);
+    const turn = p => { const d = Math.abs(Math.atan2(p[2], p[1]) - Math.atan2(m[2], m[1])); return Math.min(d, 2 * Math.PI - d); };
+    // в глубокой тени цвет тускнеет и краснеет, на ярком свету холодеет; яркая нитка близкого тона (красная к розовой) так себя не ведёт
+    const same = p => strong <= 18 ? dist(p, m) < 260 : p[0] < m[0] - 12 ? chroma(p) < strong * 1.02 && chroma(p) > strong * .4 && turn(p) < .8 || turn(p) < .4 : chroma(p) > strong * .62 && turn(p) < (p[0] > m[0] ? .7 : .5);
+    for (let t = 0; t < 2; t++) { const s = all.filter(same).sort((a, b) => a[0] - b[0]), half = s.slice(s.length >> 1); if (half.length) { m = [0, 1, 2].map(i => mean(half, i)); strong = chroma(m); } } // цвет пряжи смотрим на свету
+    const cells = {}, rest = [], pure = [];
+    for (const k in parts) {
+      const R = C[k], H = R.length, W = R[0].length, main = R.map(r => r.map(p => !!p && same(p)));
+      // освещение: средняя яркость основной пряжи вокруг; две проходки «строка, столбец» вместо полного окна
+      const blur = (a, w, r) => { const run = (v, u) => { const o = [], q = []; let s = 0, t = 0; const N = v.length; for (let i = -r; i < N; i++) { if (i + r < N) { s += v[i + r]; t += u[i + r]; } if (i - r - 1 >= 0) { s -= v[i - r - 1]; t -= u[i - r - 1]; } if (i >= 0) { o.push(s); q.push(t); } } return [o, q]; };
+        for (let y = 0; y < H; y++) [a[y], w[y]] = run(a[y], w[y]); for (let x = 0; x < W; x++) { const [o, q] = run(a.map(v => v[x]), w.map(v => v[x])); for (let y = 0; y < H; y++) { a[y][x] = o[y]; w[y][x] = q[y]; } } return [a, w]; };
+      const near = blur(R.map((r, y) => r.map((p, x) => main[y][x] ? p[0] : 0)), main.map(r => r.map(Number)), 3), far = blur(R.map((r, y) => r.map((p, x) => main[y][x] ? p[0] : 0)), main.map(r => r.map(Number)), Math.max(6, Math.round(W / 5)));
+      const light = (y, x) => near[1][y][x] > 6 ? near[0][y][x] / near[1][y][x] : far[1][y][x] > 6 ? far[0][y][x] / far[1][y][x] : m[0];
+      const fix = R.map((r, y) => r.map((p, x) => p && !main[y][x] ? [p[0] - (light(y, x) - m[0]), p[1], p[2]] : null));
+      cells[k] = { fix, main, H, W };
+      fix.forEach((r, y) => r.forEach((p, x) => { if (!p) return; const c = { lab: p, rgb: parts[k][y][x] }; rest.push(c);
+        if ([fix[y][x - 1], fix[y][x + 1], fix[y - 1]?.[x], fix[y + 1]?.[x]].filter(v => v && dist(v, p) < 90).length > 1) pure.push(c); }));
+    }
+    const from = pure.length > 20 ? pure : rest, total = all.length; if (rest.length < total * .004) return null;
+    let set = from.length ? [from.reduce((a, b) => dist(b.lab, m) > dist(a.lab, m) ? b : a).lab] : [];
+    while (set.length < Math.max(n * 2, 8)) { let far = [0, null]; for (const p of from) { const v = nearest(p.lab, set)[1]; if (v > far[0]) far = [v, p]; } if (far[0] < 60) break; set.push(far[1].lab); }
+    const settle = turns => { let g; for (let t = 0; t < turns; t++) { g = set.map(() => []); for (const p of from) g[nearest(p.lab, set)[0]].push(p); const keep = g.filter(v => v.length); set = keep.map(v => [0, 1, 2].map(i => v.reduce((s, p) => s + p.lab[i], 0) / v.length)); g = keep; } return g; };
+    let g = settle(8);
+    for (;;) { // лишние оттенки сливаем по одному: сначала самые похожие и редкие
+      let best = [Infinity, 0, 0]; set.forEach((a, i) => set.forEach((b, j) => { if (j < i) { const d = dist(a, b), v = d * Math.min(g[i].length, g[j].length) ** .35; if ((d < 150 || set.length > n - 1) && v < best[0]) best = [v, i, j]; } }));
+      if (best[0] === Infinity) break; const [, i, j] = best; set = set.filter((_, k) => k !== (g[i].length < g[j].length ? i : j)); g = settle(5);
+    }
+    const order = set.map((v, i) => i).sort((a, b) => g[b].length - g[a].length), rgb = a => [0, 1, 2].map(i => { const v = a.map(p => p.rgb[i]).sort((x, y) => x - y); return Math.round(v[v.length >> 1]); });
+    const plain = []; for (const k in parts) parts[k].forEach((r, y) => r.forEach((p, x) => { if (p && cells[k].main[y][x] && Math.abs(C[k][y][x][0] - m[0]) < 8) plain.push({ rgb: p }); }));
+    const colors = [rgb(plain.length ? plain : [{ rgb: parts[Object.keys(parts)[0]].flat().find(Boolean) }]), ...order.map(i => rgb(g[i]))], out = {};
+    for (const k in parts) { const { fix, main } = cells[k]; out[k] = lonely(parts[k].map((r, y) => r.map((p, x) => !p ? -1 : main[y][x] ? 0 : 1 + order.indexOf(nearest(fix[y][x], set)[0])))).map(r => r.map(v => v < 0 ? 0 : v)); }
+    return { colors, cells: out };
+  }
+
   // parts: { имя: [[ [r,g,b] | null, ... ], ...] }, нижний ряд первый
   function paint(parts, mode, n) {
+    if (mode === 'picture') return picture(parts, n);
     if (mode === 'stripes') parts = Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, straighten(v)]));
     const all = Object.values(parts).flat(2).filter(Boolean), pal = palette(all, n), set = pal.map(p => p.lab), cells = {};
     if (pal.length < 2) return null;
     for (const [k, rows] of Object.entries(parts)) {
       let idx = rows.map(r => r.map(p => p ? nearest(lab(p), set)[0] : -1));
-      if (mode === 'stripes') { const c = stripes(rowColors(rows, set)); idx = idx.map((r, i) => r.map(() => c[i])); } else idx = tidy(idx).map(r => r.map(v => v < 0 ? 0 : v));
+      if (mode === 'stripes') { const c = stripes(rowColors(rows, set)); idx = idx.map((r, i) => r.map(() => c[i])); }
       cells[k] = idx;
     }
     return { colors: pal.map(p => p.rgb), cells };
