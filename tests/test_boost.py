@@ -48,6 +48,8 @@ def net(tmp_path, monkeypatch):
                 r = dict(images=[dict(url=uri(RGB))] * 3, usage=dict(cost=0.12))
             else:
                 r = dict(data=[dict(b64_json=uri(RGB).split(",")[1])])
+            if code == 422:
+                r = dict(detail=[dict(loc=["body", "model"], msg="bad model for key a" + "x" * 500, input="data:image/png;base64,AAAA")])
             body = json.dumps(r).encode()
             self.send_response(code)
             self.send_header("Content-Length", str(len(body)))
@@ -158,3 +160,10 @@ def test_key_never_leaves(net):
     net.code["fal"] = 401
     net.b.first("cut", RGB, "x")
     assert "secret-key" not in json.dumps(net.b.status())
+
+
+def test_service_explains_refusal(net):
+    net.code["fal"] = 422
+    net.b.first("cut", RGB, "x")
+    said = net.b.SERVICES["cut.fal"].error
+    assert "422" in said and "body.model" in said and "base64" not in said and len(said) < 230

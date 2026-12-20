@@ -35,6 +35,17 @@ FAILS, PAUSE = 3, 600  # после трёх сбоев подряд серви�
 REASONS = {401: "ключ не подошёл", 402: "кончились деньги на счёте", 403: "доступ закрыт или кончились деньги", 429: "слишком много запросов"}
 
 
+def reason(e, key):
+    """Что ответил сервис: коротко, без ключа и без самой картинки."""
+    try:
+        said = json.loads(e.read(20000)).get("detail", "")
+        if isinstance(said, list):
+            said = "; ".join(f"{'.'.join(map(str, d.get('loc', [])))}: {d.get('msg', '')}" for d in said if isinstance(d, dict))
+        return str(said).replace(key, "…").split("data:image")[0][:200]
+    except Exception:  # объяснения нет или оно не в том виде
+        return ""
+
+
 class Off(Exception):
     """Сервис сейчас не используется: выключен, без ключа, на паузе или упёрлись в потолок."""
 
@@ -128,12 +139,13 @@ class Service:
             raise
         except Exception as e:
             code = getattr(e, "code", 0)
+            why = reason(e, settings().get(self.key, "") or "…") if code else ""
             if paid and code >= 400:  # сервис ответил ошибкой, денег не взял; при обрыве связи считаем, что взял
                 purse.add(-self.price)
             with self.lock:
                 self.trying = False
                 self.fails += 1
-                self.error = REASONS.get(code) or (f"ошибка {code}" if code else "нет связи или непонятный ответ")
+                self.error = REASONS.get(code) or (f"ошибка {code}" + (f", {why}" if why else "") if code else "нет связи или непонятный ответ")
                 if self.fails >= FAILS or code in (401, 402, 403):
                     self.fails, self.until = max(self.fails, FAILS), time.monotonic() + PAUSE
             raise Off(self.error) from e
