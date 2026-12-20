@@ -85,7 +85,7 @@ const usd = v => '$' + v.toFixed(2).replace('.', ',');
 function shelf(b) {
   aid = b; const live = b.services.filter(s => !s.why).length;
   $('helpers').querySelector('summary').textContent = `Помощники по сети: ${live ? `работают ${live} из ${b.services.length}` : 'не подключены'}`;
-  $('spent').textContent = `Потрачено сегодня ${usd(b.day)} из ${usd(b.limit_day)}, за месяц ${usd(b.month)} из ${usd(b.limit_month)}.`;
+  $('spent').textContent = `Потрачено сегодня ${usd(b.day)}, за месяц ${usd(b.month)}.`;
   $('list').replaceChildren(...b.services.map(s => { const l = document.createElement('label'), i = document.createElement('input'), t = document.createElement('span'); l.className = 'tick'; i.type = 'checkbox'; i.checked = s.on; t.textContent = `${s.title}, до ${usd(s.price)} за раз${s.on && s.why ? `. Сейчас не работает: ${s.why}` : ''}`;
     i.onchange = async () => { try { shelf(await api('boost', post({ name: s.name, on: i.checked }))); } catch (e) { say(e.message, true); } }; l.append(i, t); return l; }));
 }

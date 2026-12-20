@@ -1,4 +1,4 @@
-"""Платные сервисы на поддельном сервере: тоглы, предохранитель, запасной сервис, потолок расхода, кэш."""
+"""Платные сервисы на поддельном сервере: тоглы, предохранитель, запасной сервис, учёт трат, кэш."""
 import base64
 import importlib
 import io
@@ -66,7 +66,7 @@ def net(tmp_path, monkeypatch):
     keys.write_text("FAL_KEY=a\nDEEPINFRA_KEY='b'\n")
     for k, v in dict(VYAZ_HOME=tmp_path / "home", VYAZ_KEYS=keys, FAL_URL=base, DEEPINFRA_URL=base + "/di").items():
         monkeypatch.setenv(k, str(v))
-    for k in ("FAL_KEY", "DEEPINFRA_KEY", "LIMIT_DAY", "LIMIT_MONTH"):
+    for k in ("FAL_KEY", "DEEPINFRA_KEY"):
         monkeypatch.delenv(k, raising=False)
     import boost
     Fake.b, Fake.keys = importlib.reload(boost), keys
@@ -140,19 +140,10 @@ def test_bad_key_stops_at_once_and_is_free(net):
     assert len(net.calls) == 1 and "ключ не подошёл" in net.b.SERVICES["cut.fal"].why_off() and net.b.status()["day"] == 0
 
 
-def test_spending_limit(net):
-    net.keys.write_text("FAL_KEY=a\nLIMIT_DAY=0.3\n")
-    assert net.b.first("flat", RGB) and net.b.first("flat", RGB + 1) is None  # 0,12 потрачено, 0,2 уже не влезает
-    assert sum("nano" in c for c in net.calls) == 1 and net.b.SERVICES["flat.fal"].fails == 0
-
-
-def test_parallel_calls_do_not_pass_limit(net):
-    net.keys.write_text("FAL_KEY=a\nLIMIT_DAY=0.5\n")
-    got = []
-    t = [threading.Thread(target=lambda i=i: got.append(net.b.first("flat", RGB + i))) for i in range(8)]
-    [x.start() for x in t]
-    [x.join() for x in t]
-    assert net.b.status()["day"] <= 0.5 and any(g is None for g in got)
+def test_spending_is_counted_not_capped(net):
+    net.keys.write_text("FAL_KEY=a\n")
+    assert all(net.b.first("flat", RGB + i) for i in range(30))  # потолка нет: тратится, пока сервис отвечает
+    assert sum("nano" in c for c in net.calls) == 30 and net.b.status()["day"] > 1
 
 
 def test_key_never_leaves(net):

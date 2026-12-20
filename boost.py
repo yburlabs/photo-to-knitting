@@ -28,7 +28,6 @@ ROOT = Path(__file__).parent
 HOME = Path(os.environ.get("VYAZ_HOME", Path.home() / ".vyaz"))
 FAL = os.environ.get("FAL_URL", "https://fal.run")
 DEEPINFRA = os.environ.get("DEEPINFRA_URL", "https://api.deepinfra.com/v1/openai")
-DAY, MONTH = 2.0, 10.0  # потолок расхода в долларах; меняется строками LIMIT_DAY и LIMIT_MONTH в keys.env
 FAILS, PAUSE = 3, 600  # после трёх сбоев подряд сервис отдыхает 10 минут, потом одна пробная попытка
 
 
@@ -47,11 +46,11 @@ def reason(e, key):
 
 
 class Off(Exception):
-    """Сервис сейчас не используется: выключен, без ключа, на паузе или упёрлись в потолок."""
+    """Сервис сейчас не используется: выключен, без ключа или на паузе."""
 
 
 def settings():
-    """Ключи и лимиты. Файл читаем каждый раз: ключ можно дописать, не перезапуская программу."""
+    """Ключи. Файл читаем каждый раз: ключ можно дописать, не перезапуская программу."""
     out = {}
     path = Path(os.environ.get("VYAZ_KEYS", ROOT / "keys.env"))
     if path.exists():
@@ -59,7 +58,7 @@ def settings():
             k, eq, v = line.partition("=")
             if eq and not k.strip().startswith("#"):
                 out[k.strip()] = v.strip().strip("'\"")
-    out.update({k: os.environ[k] for k in ("FAL_KEY", "DEEPINFRA_KEY", "LIMIT_DAY", "LIMIT_MONTH") if os.environ.get(k)})
+    out.update({k: os.environ[k] for k in ("FAL_KEY", "DEEPINFRA_KEY") if os.environ.get(k)})
     return out
 
 
@@ -78,26 +77,18 @@ def store(name, value):
 
 
 class Purse:
-    """Считает траты. Деньги откладываются до запроса: даже пачка запросов сразу не проскочит потолок."""
+    """Считает траты, чтобы видеть их на странице. Ничего не запрещает: тратится, пока есть деньги на счёте сервиса."""
 
     def __init__(self):
         self.lock = threading.Lock()
-
-    def full(self, usd):
-        s, (day, month) = settings(), self.spent()
-        if day + usd > float(s.get("LIMIT_DAY", DAY)):
-            return "дневной потолок расхода"
-        return "месячный потолок расхода" if month + usd > float(s.get("LIMIT_MONTH", MONTH)) else ""
 
     def spent(self):
         days = stored("spend.json", {})
         today = date.today().isoformat()
         return days.get(today, 0.0), sum(v for k, v in days.items() if k[:7] == today[:7])
 
-    def add(self, usd, check=False):
+    def add(self, usd):
         with self.lock:
-            if check and self.full(usd):
-                raise Off(self.full(usd))
             days, today = stored("spend.json", {}), date.today().isoformat()
             days[today] = round(max(0.0, days.get(today, 0.0) + usd), 6)
             store("spend.json", days)
@@ -130,7 +121,7 @@ class Service:
             self.trying = self.fails >= FAILS  # пауза кончилась: пускаем один запрос, остальные ждут его итога
         paid = False
         try:
-            purse.add(self.price, check=True)
+            purse.add(self.price)
             paid = True
             out, cost = self.call(settings()[self.key], *args)
         except Off:
@@ -299,9 +290,9 @@ def toggle(name, on):
 
 
 def status():
-    s, (day, month), on = settings(), purse.spent(), stored("toggles.json", {})
-    return dict(day=day, month=month, limit_day=float(s.get("LIMIT_DAY", DAY)), limit_month=float(s.get("LIMIT_MONTH", MONTH)),
-                services=[dict(name=v.name, title=v.title, price=v.price, on=on.get(v.name, True), why=v.why_off() or purse.full(v.price)) for v in SERVICES.values()])
+    (day, month), on = purse.spent(), stored("toggles.json", {})
+    return dict(day=day, month=month,
+                services=[dict(name=v.name, title=v.title, price=v.price, on=on.get(v.name, True), why=v.why_off()) for v in SERVICES.values()])
 
 
 if __name__ == "__main__":

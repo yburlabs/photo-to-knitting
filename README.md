@@ -58,7 +58,7 @@ Copy `keys.env.example` to `keys.env` and fill in any of the keys. Without keys 
 
 - Each helper has its own toggle on the page. All are on.
 - Three failures in a row switch a helper off for 10 minutes, then one trial request decides. A wrong key or an empty account switches it off at once.
-- Spending stops at $2 a day and $10 a month (`LIMIT_DAY`, `LIMIT_MONTH`). Money is set aside before a request is sent.
+- Spending is counted and shown on the page. The program sets no cap: it spends while the balance on each service lasts.
 - The garment is laid flat three times. If length or sleeve differ by more than 12% between the pictures, none is used.
 - Agreement is not accuracy. On 10 garments from VITON-HD, photographed on a model and on their own, the three pictures differed by 1 to 6% from each other (checked on 7), but body length against arm span was off by a median of 10%, always towards a usual sweater: a cropped top came out 32% too long. Check the length.
 - Style questions on 20 of those photos: both models agreed on "worn" and on the neck 20 times, on the sleeve 17 times.

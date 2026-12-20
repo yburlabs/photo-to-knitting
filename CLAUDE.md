@@ -11,7 +11,7 @@ Personal tool, no commerce. Keep it small: no accounts, no database, no build st
 - A better overlap with the outline does not mean better sizes: the fit can hide sleeves under the body. Look at the overlay on real photos before you trust the number.
 - `stitches.py` refuses a photo when the lattice is unclear. Keep it that way: a wrong stitch count looks convincing.
 - No language model in the calculation. A model may only pick the style from a fixed list of answers (`boost.py`); stitches and sizes are never asked.
-- Paid models live in `boost.py` only: each behind a toggle, a circuit breaker, its own key and the spending limit. All are on by default. The program must work the same with none of them. Keys stay in `keys.env`, never in git, logs or API answers.
+- Paid models live in `boost.py` only: each behind a toggle, a circuit breaker and its own key. Spending is counted, not capped. All are on by default. The program must work the same with none of them. Keys stay in `keys.env`, never in git, logs or API answers.
 - Colours and stitches are never read from a generated picture as if it were the photo.
 
 Work is done when these pass:
