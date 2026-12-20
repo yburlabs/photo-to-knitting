@@ -24,8 +24,8 @@
     const W = odd(m.chest * s), H = odd(m.hem * s), T = even(m.length * q), rib = Math.max(2, even(m.rib * q));
     let NK = Math.min(odd(m.neck * s), W - 10);
     const sd = top0 ? 0 : Math.max(0, even(m.slope * q)), ah = even((top0 ? m.armhole + m.slope : m.armhole) * q);
-    // подрез под мышкой: в реглане около 2,5 см, в прямой пройме всё, что шире плеч
-    const arm = top0 ? Math.max(2, Math.round(2.5 * s)) : Math.max(0, Math.round((m.chest - m.shoulders) / 2 * s));
+    // подрез под мышкой: в реглане и кокетке 5% ширины, как в опубликованных схемах, в прямой пройме всё, что шире плеч
+    const arm = top0 ? Math.max(2, Math.round(.05 * W)) : Math.max(0, Math.round((m.chest - m.shoulders) / 2 * s));
     // реглан: верх рукава занимает часть горловины
     const t = raglan ? Math.max(3, odd(Math.min(5, m.neck * .3) * s)) : 0, B = raglan ? odd((m.neck - t / s) * s) : 0;
     if (raglan) NK = B + t;
@@ -107,10 +107,10 @@
     const under = L - up, st = top0 || setin ? 0 : even(arm / s * q);
     const e = (c1 - cf) / 2, sRib = Math.min(rib, Math.max(2, even(under * 0.2))), at = under > 6 && spread(Math.abs(e), sRib + (cf > c0 ? 3 : 1), under - st - 1);
     if (!at && !bare) err.push('Рукав слишком короткий: прибавки не помещаются');
-    const cap = raglan ? dense((c1 - 2 * arm - t) / 2, under + 3, L) : bow ? bow.at.map(r => r + under) : [];
+    const cap = raglan ? dense((c1 - 2 * arm - t) / 2, under + 3, L) : [];
     if (!cap) err.push('Рукав сверху слишком широкий для такого реглана');
 
-    // Окат: подрез как у корпуса, сверху колокол; высота подбирается так, чтобы край совпал с проймой
+    // Окат: подрез как у корпуса, выше колокол; высота подбирается так, чтобы край совпал с проймой по длине
     // Если с заданной шириной рукава не выходит, берём ближайшую подходящую
     function fitCap() {
       const ask = c1; let best = null;
@@ -118,18 +118,17 @@
       if (!best) { err.push('Окат не получается: проверьте ширину рукава вверху и глубину проймы'); return null; }
       c1 = best[1]; warn.push(`Окат ${best[0].diff > 0 ? 'длиннее' : 'короче'} проймы на ${Math.round(Math.abs(best[0].diff))} см: проверьте глубину проймы и плечи`); return best[0];
     }
+    // Шаги оката: сколько петель уходит с каждого края за два ряда. Плоский верх — доля ширины рукава
     function capFor(c1) {
-      let hole2 = 0; // длина проймы одной детали в сантиметрах, без подреза
-      for (let r = A + 2; r <= T - sd; r++) hole2 += Math.hypot(1 / q, holeSet.has(r) ? 1 / s : 0);
-      const flat = Math.max(3, odd(c1 * .22)), k = Math.max(1, Math.round(c1 * .04)), n = (c1 - 2 * u0 - 4 * k - flat) / 2;
-      let best = null;
-      if (n >= 3) for (let h = 10; h <= ah; h += 2) {
-        const rows = h - 6, from = 3, to = h - 4, q1 = Math.round(n * .25), low = Array.from({ length: q1 }, (_, i) => from + 2 * i), high = Array.from({ length: q1 }, (_, i) => (to % 2 ? to : to - 1) - 2 * i).reverse();
-        if (rows < 2 || 4 * q1 + 2 > to - from) continue;
-        const mid = n - 2 * q1 ? dense(n - 2 * q1, from + 2 * q1, high.length ? high[0] - 1 : to) : [];
-        if (!mid || mid.some(r => r >= (high[0] || Infinity))) continue;
-        const at = [...low, ...mid, ...high], len = rows / q + at.length * (Math.hypot(1 / q, 1 / s) - 1 / q) + 2 * Math.hypot(1 / q, k / s) + 2 / q, diff = 2 * len + flat / s - 2 * hole2;
-        if (!best || Math.abs(diff) < Math.abs(best.diff)) best = { h, at, k, flat, diff };
+      const pair = 2 / q, deep = (T - sd - A - 1) / 2, hole2 = deep * pair + (holeSet.size) * (Math.hypot(pair, 1 / s) - pair), half = c1 / 2, most = Math.max(3, Math.round(1.6 * s)); let best = null;
+      for (const f of [.38, .32, .26, .44]) {
+        for (let J = 4; J <= ah / 2 - 1; J++) {
+          const D = Array.from({ length: J + 1 }, (_, j) => Math.round((half - u0) * (1 - Math.acos(2 * (1 + Math.cos(Math.PI * f)) / 2 * j / J - 1) / Math.PI))), k = D.slice(1).map((v, j) => v - D[j]), flat = c1 - 2 * u0 - 2 * D[J];
+          if (flat < 3 || k.some(v => v > most)) continue;
+          const diff = 2 * k.reduce((t, v) => t + Math.hypot(pair, v / s), 0) + flat / s - 2 * hole2;
+          if (!best || Math.abs(diff) < Math.abs(best.diff)) best = { h: 2 * J + 2, k, flat, diff };
+        }
+        if (best && Math.abs(best.diff) <= 1) break;
       }
       return best;
     }
@@ -141,8 +140,9 @@
       if (set.has(r)) { if (e > 0) { lo--; hi++; d.push(['inc', 1]); } else { lo++; hi--; d.push(['dec', 1]); } }
       if (edge2 && r === under + 1) { hi -= u0; d.push(['off', u0, 'right']); }
       if (edge2 && r === under + 2) { lo += u0; d.push(['off', u0, 'left']); }
-      if (capSet.has(r)) { lo++; hi--; d.push([raglan ? 'rag' : 'hole', 1]); }
-      if (bow && r > L - 4) { if (r % 2) { hi -= bow.k; d.push(['off', bow.k, 'right']); } else { lo += bow.k; d.push(['off', bow.k, 'left']); } }
+      if (capSet.has(r)) { lo++; hi--; d.push(['rag', 1]); }
+      const k = bow && r > under + 2 ? bow.k[Math.floor((r - under - 3) / 2)] : 0; // по одной убавляем с двух сторон, больше — закрываем в начале рядов
+      if (k === 1 && r % 2) { lo++; hi--; d.push(['hole', 1]); } else if (k > 1) { if (r % 2) { hi -= k; d.push(['off', k, 'right']); } else { lo += k; d.push(['off', k, 'left']); } }
       sl.push({ seg: [[lo, hi]], d, rib: r <= sRib });
     }
 
@@ -285,10 +285,10 @@
       if (len(b) - k !== len(sleeve) - z || b.rows[k].d.find(d => d[0] === 'off')[1] !== sleeve.rows[z].d.find(d => d[0] === 'off')[1]) bad.push(['шов реглана']);
     }
     if (c.setin && !c.bare) { // окат и пройма: подрезы равны, края одной длины; меряем прямо по рядам
-      const start = P => P.rows.findIndex(r => r.d.some(d => d[0] === 'off')), run = (P, i, end) => { let l = 0; for (; i < end; i++) l += Math.hypot(1 / c.q, (P.rows[i].seg[0][0] - P.rows[i - 1].seg[0][0]) / c.s); return l; };
+      const start = P => P.rows.findIndex(r => r.d.some(d => d[0] === 'off')), run = (P, i, end) => { let l = 0; for (; i + 1 < end; i += 2) l += Math.hypot(2 / c.q, (P.rows[i + 1].seg[0][0] - P.rows[i - 1].seg[0][0]) / c.s); return l; };
       const k = start(b), z = start(sleeve), gap = 2 * run(sleeve, z + 2, len(sleeve)) + sleeve.last / c.s - 2 * run(b, k + 2, len(b) - c.sd);
       if (b.rows[k].d.find(d => d[0] === 'off')[1] !== sleeve.rows[z].d.find(d => d[0] === 'off')[1]) bad.push(['подрезы рукава и проймы разные']);
-      if (Math.abs(gap) > 3.6 && !c.warn.some(w => w.startsWith('Окат'))) bad.push(['окат не совпал с проймой', gap]);
+      if (Math.abs(gap) > 1.6 && !c.warn.some(w => w.startsWith('Окат'))) bad.push(['окат не совпал с проймой', gap]);
     }
     return bad;
   }
