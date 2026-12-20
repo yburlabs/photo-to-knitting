@@ -32,14 +32,15 @@ def net(tmp_path, monkeypatch):
 
     class H(BaseHTTPRequestHandler):
         def do_POST(self):
-            self.rfile.read(int(self.headers["Content-Length"]))
+            raw = self.rfile.read(int(self.headers["Content-Length"]))
+            sent = json.loads(raw) if "json" in self.headers.get("Content-Type", "") else {}
             who = "deepinfra" if self.path.startswith("/di") else "fal"
             Fake.calls.append(self.path)
             code = Fake.code.get(who, 200)
             mask = np.zeros((20, 30), np.uint8)
             mask[5:15, 10:20] = 255
             if "vision" in self.path:
-                r = dict(output="Sure! " + json.dumps(Fake.say["fal"]), usage=dict(cost=0.003))
+                r = dict(output="Sure! " + json.dumps(Fake.say.get(sent.get("model"), Fake.say["fal"])), usage=dict(cost=0.003))
             elif "chat" in self.path:
                 r = dict(choices=[dict(message=dict(content=json.dumps(Fake.say["deepinfra"])))], usage=dict(estimated_cost=0.001))
             elif "sam-3" in self.path:
@@ -81,7 +82,7 @@ def test_all_on_by_default(net):
     m = b.first("cut", RGB, "sweater")
     assert m.shape == RGB.shape[:2] and m[20, 30] and not m[2, 2]
     assert len(b.first("flat", RGB)) == 3
-    assert b.status()["day"] == pytest.approx(0.003 + 0.001 + 0.005 + 0.12)  # считаем по цене из ответа, а не по отложенной
+    assert b.status()["day"] == pytest.approx(4 * 0.003 + 0.001 + 0.005 + 0.12)  # считаем по цене из ответа, а не по отложенной
 
 
 def test_no_keys_no_calls(net):
@@ -104,9 +105,25 @@ def test_same_photo_paid_once(net):
     assert len(net.calls) == n
 
 
-def test_only_agreed_answers(net):
+def test_majority_answers(net):
     net.say["deepinfra"].update(sleeve="setin", neckline="square")
-    assert "sleeve" not in net.b.look(RGB) and "neckline" not in net.b.look(RGB)
+    got = net.b.look(RGB)
+    assert got["sleeve"] == "raglan" and got["neckline"] == "v"  # четверо против одного
+
+
+def test_no_majority_no_answer(net):
+    for m in ("anthropic/claude-fable-5.2", "openai/gpt-6.3-astra"):
+        net.say[m] = dict(GOOD, sleeve="drop")
+    net.say["deepinfra"].update(sleeve="setin")
+    got = net.b.look(RGB)
+    assert "sleeve" not in got and got["neckline"] == "v"  # два, два и один
+
+
+def test_two_disagree_give_nothing(net):
+    for s in ("look.claude", "look.gpt", "look.gemini"):
+        net.b.toggle(s, False)
+    net.say["deepinfra"].update(sleeve="setin")
+    assert "sleeve" not in net.b.look(RGB)
 
 
 def test_junk_answer_is_not_trusted(net):

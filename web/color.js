@@ -179,6 +179,11 @@
     for (let turn = 0; turn < 6; turn++) on = on.map((r, y) => r.map((_, x) => { if (!rows[y][x]) return false; const v = (j, i) => on[y + j]?.[x + i] ? 1 : 0, leak = (v(0, -1) + v(0, 1) === 1 ? .24 : v(0, -1) ? .12 : 0) + .2 * (v(-1, 0) + v(1, 0)), p = part(y, x); return (1 - p) ** 2 < (p - leak) ** 2; }));
     const thin = (y, x) => on[y]?.[x] && !on[y][x - 1] && !on[y][x + 1]; // кончик столбика сужается, поэтому ему хватает меньшей доли
     const tip = (y, x) => part(y, x) > .37 && !on[y][x - 1] && !on[y][x + 1] && [1, -1].some(d => thin(y + d, x) && thin(y + 2 * d, x) && thin(y + 3 * d, x)), ends = rows.map((r, y) => r.map((_, x) => !on[y][x] && tip(y, x))); ends.forEach((r, y) => r.forEach((v, x) => { if (v) on[y][x] = true; }));
+    // буква вяжется сплошной линией: петля, без которой штрих рвётся на две части, своя, даже если нитки в ней меньше половины. Щель между двумя буквами слева и справа не заполняем
+    const ring = [[1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1]];
+    const bridge = (y, x) => { if (on[y][x] || part(y, x) <= .36) return false; const got = ring.filter(([j, i]) => on[y + j]?.[x + i]); if (on[y][x - 1] && on[y][x + 1]) return false;
+      const seen = new Set(); let n = 0; for (const g of got) { if (seen.has(g)) continue; n++; const todo = [g]; seen.add(g); while (todo.length) { const [j, i] = todo.pop(); for (const h of got) if (!seen.has(h) && Math.abs(h[0] - j) < 2 && Math.abs(h[1] - i) < 2) { seen.add(h); todo.push(h); } } } return n > 1; };
+    rows.map((r, y) => r.map((_, x) => !!r[x] && bridge(y, x))).forEach((r, y) => r.forEach((v, x) => { if (v) on[y][x] = true; }));
     return rows.map((r, y) => r.map((c, x) => { if (!c) return null; const up = part(y + 1, x), down = part(y - 1, x), side = on[y][x - 1] && part(y, x - 1) > .8 || on[y][x + 1] && part(y, x + 1) > .8;
       const mine = on[y][x] || c.part > (side ? .46 : .36) && c.part >= up && c.part > down && !on[y + 1]?.[x] && !on[y - 1]?.[x];
       return mine && c.other || !c.own ? [...c.other, 1, c.part] : [...c.own, 0, c.part]; })); // четвёртое число: чужая нитка или основная, пятое: какую часть клетки она занимает

@@ -52,7 +52,7 @@ Copy `keys.env.example` to `keys.env` and fill in any of the keys. Without keys 
 
 | Helper | When it is asked | Services, in order |
 |---|---|---|
-| Style: sleeve, neck, front, cables | every photo | Gemini through fal and Qwen through DeepInfra; only answers both give are used |
+| Style: sleeve, neck, front, cables | every photo | Gemini Flash, Claude Fable, GPT-6.3 and Gemini 4 through fal, Qwen through DeepInfra; an answer is used when more than half of those who replied give it |
 | Outline | the pattern does not fit the outline, or the garment is cut off | SAM 3 through fal; taken only if the pattern fits it better |
 | Lay the garment flat | it is worn, folded, or the fit is poor | Nano Banana through fal, then Seedream through DeepInfra |
 
@@ -62,6 +62,7 @@ Copy `keys.env.example` to `keys.env` and fill in any of the keys. Without keys 
 - The garment is laid flat three times. If length or sleeve differ by more than 12% between the pictures, none is used.
 - Agreement is not accuracy. On 10 garments from VITON-HD, photographed on a model and on their own, the three pictures differed by 1 to 6% from each other (checked on 7), but body length against arm span was off by a median of 10%, always towards a usual sweater: a cropped top came out 32% too long. Check the length.
 - Style questions on 20 of those photos: both models agreed on "worn" and on the neck 20 times, on the sleeve 17 times.
+- On the pink sweater close-up Gemini Flash said drop shoulder and Qwen said raglan; Claude Fable, GPT-6.3 and Gemini 4 all said drop shoulder, which is right.
 
 ## How it works
 

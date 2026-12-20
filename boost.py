@@ -195,9 +195,12 @@ def answers(text):
     return {k: got[k] for k, ok in CHOICES.items() if got.get(k) in ok}
 
 
-def look_fal(key, rgb):
-    r = fal(key, "openrouter/router/vision", dict(model="google/gemini-3.8-flash", prompt=ASK, image_urls=[data_uri(rgb)], reasoning=True, temperature=0, max_tokens=4000), 90)
-    return answers(r["output"]), (r.get("usage") or {}).get("cost")
+def look_fal(model):
+    """Модели разных компаний через один ключ fal. Рассуждение съедает токены, поэтому запас большой."""
+    def call(key, rgb):
+        r = fal(key, "openrouter/router/vision", dict(model=model, prompt=ASK, image_urls=[data_uri(rgb)], reasoning=True, temperature=0, max_tokens=8000), 120)
+        return answers(r["output"]), (r.get("usage") or {}).get("cost")
+    return call
 
 
 def look_deepinfra(key, rgb):
@@ -240,7 +243,10 @@ def flat_deepinfra(key, rgb):
 
 # Шаг → сервисы по порядку. Цена за вызов с запасом: столько откладываем до ответа.
 STEPS = dict(
-    look=[Service("look.fal", "Фасон по фото: Gemini через fal", "FAL_KEY", 0.02, look_fal),
+    look=[Service("look.fal", "Фасон по фото: Gemini Flash через fal", "FAL_KEY", 0.02, look_fal("google/gemini-3.8-flash")),
+          Service("look.claude", "Фасон по фото: Claude Fable через fal", "FAL_KEY", 0.05, look_fal("anthropic/claude-fable-5.2")),
+          Service("look.gpt", "Фасон по фото: GPT-6.3 через fal", "FAL_KEY", 0.05, look_fal("openai/gpt-6.3-astra")),
+          Service("look.gemini", "Фасон по фото: Gemini 4 через fal", "FAL_KEY", 0.05, look_fal("google/gemini-4-carbon")),
           Service("look.deepinfra", "Фасон по фото: Qwen через DeepInfra", "DEEPINFRA_KEY", 0.01, look_deepinfra)],
     cut=[Service("cut.fal", "Контур: SAM 3 через fal", "FAL_KEY", 0.005, cut_fal)],
     flat=[Service("flat.fal", "Разложить вещь с человека: Nano Banana через fal", "FAL_KEY", 0.2, flat_fal),
@@ -269,7 +275,7 @@ def first(step, rgb, *args):
 
 
 def look(rgb):
-    """Спрашиваем всех сразу и оставляем только то, в чём они согласны."""
+    """Спрашиваем всех сразу. Ответ берём, если за него больше половины ответивших: двое несогласных не дают ничего."""
     def ask(s):
         try:
             return remember(s.name, rgb, (), lambda: s(rgb))
@@ -279,7 +285,13 @@ def look(rgb):
         got = [g for g in pool.map(ask, STEPS["look"]) if g is not None]
     if not got:
         return None
-    return {k: v for k, v in got[0].items() if all(g.get(k) == v for g in got)}
+    out = {}
+    for k in CHOICES:
+        votes = [g[k] for g in got if k in g]
+        best = max(set(votes), key=votes.count, default=None)
+        if best is not None and votes.count(best) * 2 > len(got):
+            out[k] = best
+    return out
 
 
 def toggle(name, on):
