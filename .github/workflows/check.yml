@@ -13,6 +13,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: node tests/pattern.test.js
+      - run: node tests/knitter.test.js
+      - run: node tests/published.test.js
       - run: node tests/color.test.js
       - run: uvx ruff check .
       - run: uv run --no-project --with pytest --with numpy --with opencv-python-headless --with cma pytest tests

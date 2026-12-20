@@ -5,12 +5,16 @@ Personal tool, no commerce. Keep it small: no accounts, no database, no build st
 - The interface is in Russian, short and plain. README and code comments follow the files they are in.
 - `web/pattern.js` is the only place where stitches are counted. It runs in the browser and in Node.
 - Every row stores what is done in it. `check()` recounts each row and seam from those actions. When you add a cut, add its seam rules to `check()` and its name to the loop in `tests/pattern.test.js`.
+- `tests/knitter.test.js` knits from the row words alone. New wording needs a new rule there; never let it read the numbers behind the words.
+- `tests/published.test.js` compares stitch counts with published patterns that people have knitted. Only numbers are taken from them.
 - A better overlap with the outline does not mean better sizes: the fit can hide sleeves under the body. Look at the overlay on real photos before you trust the number.
 - No language model in the calculation.
 
 Work is done when these pass:
 
     node tests/pattern.test.js
+    node tests/knitter.test.js
+    node tests/published.test.js
     node tests/color.test.js
     uv run --no-project --with pytest --with numpy --with opencv-python-headless --with cma pytest tests
     uvx ruff check .

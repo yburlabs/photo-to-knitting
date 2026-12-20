@@ -177,7 +177,7 @@
         const i = when.indexOf(r), y = r + A + 1, d = [];
         if (y === N.K) { d.push(open ? ['mark', 0, 'v'] : ['vee', N.mid, (odd(full * (W - 2 * arm) / n0) - 1) / 2]); if (!open) n -= N.mid; }
         if (at.has(y)) { d.push(['neck', 1]); n -= 2; }
-        if (i >= 0) { const to = i === k - 1 ? n1 : Math.round(n0 * (n1 / n0) ** ((i + 1) / k)); if (n < 2 * (full - to)) return null; d.push(['round', full - to, n]); n -= full - to; full = to; }
+        if (i >= 0) { const to = i === k - 1 ? n1 : Math.round(n0 * (n1 / n0) ** ((i + 1) / k)); const free = d.some(v => v[0] === 'neck') ? n - 2 : n; if (free < 2 * (full - to)) return null; d.push(['round', full - to, free, free < n]); n -= full - to; full = to; }
         const a = Math.floor((n0 - n) / 2);
         // укороченные ряды: каждый поворот ближе к спинке. С разрезом они заменяют третий ряд, иначе идут после первого круга
         if (pairs && r === (open ? 3 : 2)) {
@@ -215,7 +215,7 @@
     if (t === 'puff') return `равномерно прибавить ${n} ${hook ? pl(n, 'столбик', 'столбика', 'столбиков') : pl(n)}: рукав-фонарик`;
     if (t === 'round') { // w петель в круге, убавить n: две длины групп, чтобы убавки легли ровно
       const g = Math.floor(w / n), more = w - g * n, grp = (c, k) => c ? `${c} ${pl(c, 'раз', 'раза', 'раз')} (${k > 2 ? `${k - 2} ${hook ? 'подряд' : 'лиц.'}, ` : ''}2 вместе)` : '';
-      return `убавить ${n}: ${[grp(n - more, g), grp(more, g + 1)].filter(Boolean).join(', ')}`;
+      return `${v ? 'между ними ' : ''}убавить ${n}: ${[grp(n - more, g), grp(more, g + 1)].filter(Boolean).join(', ')}`;
     }
     if (t === 'inc1') return `прибавить 1 ${it} у бока`;
     if (t === 'dec1') return `убавить 1 ${it} у бока`;
@@ -234,11 +234,13 @@
     if (P.round) { // до P.turn вяжем по кругу, дальше туда и обратно
       const ring = i < P.turn, base = hook ? 'столбики без накида' : ring ? 'круг лицевыми' : i % 2 ? 'изнаночные' : 'лицевые', j = P.join, t = r.d.map(d => say(d, how)).join('; ');
       const on = i ? '' : j.length === 4 ? `соединить в круг: ${P.vee ? 'перед' : 'спинка'} ${j[0]}, рукав ${j[1]}, ${P.vee ? 'спинка' : 'перед'} ${j[2]}, рукав ${j[3]}; ` : `собрать в один ряд: половина переда ${j[0]}, рукав ${j[1]}, спинка ${j[2]}, рукав ${j[3]}, половина переда ${j[4]}; `;
-      return on + (r.short || t && i ? t : t ? t + '; ' + base : base);
+      return on + (r.short || t && (i || r.d.some(d => d[0] === 'vee')) ? t : t ? t + '; ' + base : base);
     }
     if (!i) return hook ? `цепочка ${P.cast + 1}, провязать ${P.cast} ${pl(P.cast, 'столбик', 'столбика', 'столбиков')} без накида` : `набрать ${P.cast} ${pl(P.cast)}, резинка 1×1`;
     const base = hook ? 'столбики без накида' : r.rib ? 'резинка 1×1' : i % 2 ? 'изнаночные' : 'лицевые';
-    return r.d.length ? r.d.map(d => say(d, how)).join('; ') + (r.d.some(d => d[0] === 'split') ? '' : '; ' + base) : base;
+    // выше начала выреза стороны вяжут отдельно: «с обеих сторон» там можно понять двояко
+    const apart = t => r.seg.length > 1 && P.rows[i - 1].seg.length > 1 ? t.replace('с обеих сторон', r.d[0][0] === 'inc' || r.d[0][0] === 'dec' ? 'у бока на каждой стороне' : 'у проймы на каждой стороне') : t;
+    return r.d.length ? r.d.map(d => apart(say(d, how))).join('; ') + (r.d.some(d => d[0] === 'split') ? '' : '; ' + base) : base;
   }
 
   // Независимая проверка: петли ряда = петли прошлого + записанные действия, края не прыгают, детали сшиваются
