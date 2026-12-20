@@ -182,7 +182,7 @@ def fal(key, model, body, timeout=180):
 # Вопросы с готовыми ответами. Модель только выбирает фасон, петли и размеры она не считает.
 CHOICES = dict(
     worn=("yes", "no"), kind=("sweater", "cardigan", "vest", "tshirt", "other"), sleeve=("drop", "raglan", "yoke", "setin", "none"),
-    neckline=("round", "v"), front=("solid", "open"), texture=("plain", "rib", "cables", "lace"), laid=("flat", "folded"))
+    neckline=("round", "v"), front=("solid", "open"), texture=("plain", "rib", "cables", "lace"))
 ASK = """Look at the main knitted garment in the photo. Answer with one JSON object and nothing else. Use only the listed values, or "unknown" when the photo does not show it.
 worn: is a person wearing it, yes | no
 kind: sweater | cardigan | vest | tshirt | other
@@ -194,8 +194,7 @@ sleeve: how the sleeve joins the body.
   none = sleeveless
 neckline: round | v
 front: solid | open (buttons or zip all the way down)
-texture: main body fabric, plain (smooth stockinette) | rib | cables | lace
-laid: flat = whole front visible and spread out, folded = folded, crumpled or turned away"""
+texture: main body fabric, plain (smooth stockinette) | rib | cables | lace"""
 
 
 def answers(text):

@@ -4,3 +4,4 @@ __pycache__/
 *.onnx
 *.pth
 keys.env
+_check/

@@ -351,7 +351,10 @@ def whole_fit(rgb):
 
 
 def agreed(tries):
-    """Из нескольких разложенных вариантов берём средний. Если пропорции расходятся, не верим ни одному."""
+    """Из нескольких разложенных вариантов берём средний. Если пропорции расходятся, не верим ни одному.
+
+    Согласие не значит, что длина верна: модель тянет короткие вещи к обычной длине, все варианты одинаково.
+    """
     tries = [t for t in tries if t]
     if len(tries) < 2:
         return None, None
@@ -386,7 +389,7 @@ def ask_help(c: Help):
                 p["mask"], c.iou = m, f["iou"]
                 ys, xs = np.where(m)
                 out.update(contour=edge_of(m), box=[int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())], fit=dict(f, cropped=touches(m)))
-    if worn or said.get("laid") == "folded" or c.iou < 0.85:
+    if worn or c.iou < 0.85:
         got = boost.first("flat", p["rgb"])
         if got:
             best, spread = agreed([whole_fit(g) for g in got])
