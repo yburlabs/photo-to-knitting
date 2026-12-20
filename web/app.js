@@ -1,11 +1,12 @@
-const $ = i => document.getElementById(i), { calc, check, back, rowText, stops, sum, pl, grade } = Pattern;
+const $ = i => document.getElementById(i), { calc, check, back, rowText, stops, sum, pl } = Pattern;
 const DIMS = { length: ['Длина', 25, 110], chest: ['Ширина под мышками', 20, 95], hem: ['Ширина низа', 20, 110], shoulders: ['Плечи, от края до края', 18, 95], neck: ['Ширина горловины', 8, 40], neck_depth: ['Горловина спереди, глубина', 1, 60], neck_back: ['Горловина сзади, глубина', 0, 8], slope: ['Скос плеча', 0, 12], armhole: ['Глубина проймы', 8, 45], sleeve: ['Рукав', 4, 80], upper: ['Ширина рукава вверху', 6, 45], cuff: ['Ширина манжеты', 4, 30], puff: ['Ширина рукава над манжетой', 4, 50], rib: ['Высота резинки', 0.5, 15], collar: ['Высота ворота', 1, 30], band: ['Ширина планки', 1, 10] };
-const SHAPES = { cut: 'drop', front: 'solid', neckline: 'round', motif: 'none', colors: 'auto', gram: '', target: '' }, KEY = 'vyaz-4';
+const SHAPES = { cut: 'drop', front: 'solid', neckline: 'round', motif: 'none', colors: 'auto', gram: '', who: 'w-M', ease: 'photo', bust: '', wrist: '' }, KEY = 'vyaz-5';
 const FRONTS = { front: 'Перед', left: 'Левая полочка', right: 'Правая полочка' };
 const list = () => [...Object.keys(FRONTS).filter(k => K.parts[k]).map(k => [k, FRONTS[k]]), ['back', 'Спинка'], ...(K.parts.sleeve ? [['s1', 'Рукав 1'], ['s2', 'Рукав 2']] : []), ...(K.yoke ? [['yoke', 'Кокетка']] : [])];
+const cm = v => String(Math.round(v * 2) / 2).replace('.', ',');
 // мерка нужна только некоторым кроям
 const used = k => S.cut === 'none' && ['sleeve', 'cuff', 'puff', 'upper'].includes(k) ? false : k === 'upper' ? S.cut !== 'drop' : k === 'band' ? S.front === 'open' : k === 'collar' ? !(S.front === 'open' && S.neckline === 'v') : true;
-const fresh = () => ({ img: null, taps: [], box: null, cm: 0, focal: 0, contour: null, fit: null, what: 'length', real: '', gs: 20, gr: 28, how: 'knit', ...SHAPES, own: {}, tape: {}, swatch: '', flat: null, fixes: {}, p: 'front', done: {} });
+const fresh = () => ({ img: null, taps: [], box: null, cm: 0, focal: 0, contour: null, fit: null, what: 'length', real: '', gs: 20, gr: 28, how: 'knit', ...SHAPES, own: {}, mine: false, fits: '', swatch: '', flat: null, fixes: {}, p: 'front', done: {} });
 let S = fresh(), K = null, Z = null, tex = null, pid = null, sign = 1, busy = false, zoom = 0, turnNo = 0;
 try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.img) S = { ...S, ...o }; } catch { }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } }
@@ -54,7 +55,7 @@ const lock = () => { for (const i of ['undo', 'turn', 'other']) $(i).disabled = 
   for (const i of ['more', 'less', 'redo']) $(i).hidden = !S.contour; $('stage').classList.toggle('free', !S.contour); };
 async function take(src, quarter) {
   let im; try { im = await toJpeg(src, quarter); } catch { $('work').hidden ? alertDrop() : say('Не могу прочитать фото. Сохраните его как JPEG или PNG', true); return; }
-  const focal = quarter ? S.focal : await focalOf(src), keep = { focal, what: S.what, gs: S.gs, gr: S.gr, how: S.how, gram: S.gram };
+  const focal = quarter ? S.focal : await focalOf(src), keep = { focal, what: S.what, gs: S.gs, gr: S.gr, mine: S.mine, how: S.how, gram: S.gram, who: S.who, ease: S.ease, bust: S.bust, wrist: S.wrist };
   S = { ...fresh(), ...keep, real: quarter ? S.real : '', img: im }; pid = null; K = tex = null; show(); refresh();
   await work('Готовлю фото, это 5–20 секунд…', async () => { await upload(); });
   cut();
@@ -71,7 +72,7 @@ async function cut() {
     if (c.length) say(`Вещь обрезана краем кадра ${c.map(x => side[x]).join(', ')}: мерки там неверные`, true);
     else if (S.fit.iou < .92) say('Форма сложная, выкройка села неточно. Сравните пунктир с вещью, потом поправьте мерки', true);
     else if (S.cm) say('Контур и размеры готовы');
-    else say('Контур готов. Если обведено не то, нажмите «Обвести рамкой». Если всё верно, впишите размер');
+    else say('Контур готов. Если обведено не то, нажмите «Обвести рамкой». Если всё верно, выберите размер');
   });
   refresh();
   // снято сбоку или обрезано: пробуем развернуть вещь по самим петлям
@@ -86,12 +87,12 @@ async function knit(quiet) {
     try { try { if (!pid) await again(); r = await go(); } catch (e) { if (e.code !== 404) throw e; await again(); r = await go(); } }
     catch (e) { if (!quiet || e.code !== 422) throw e; return say(before, bad); }
     const fit = await api('pose', post({ id: r.id, P: r.P, depth: r.depth }));
-    Object.assign(S, { flat: { stitch: r.stitch, row: r.row, rib: r.rib, img: S.img, taps: S.taps, box: S.box }, img: { url: r.url, w: r.w, h: r.h }, contour: null, taps: [], box: null, own: {}, tape: {}, fit, cut: 'drop' });
+    Object.assign(S, { flat: { stitch: r.stitch, row: r.row, rib: r.rib, img: S.img, taps: S.taps, box: S.box }, img: { url: r.url, w: r.w, h: r.h }, contour: null, taps: [], box: null, own: {}, fit, cut: 'drop' });
     pid = r.id; tex = null; say('Вещь развёрнута, петли посчитаны. Сравните синюю линию с вещью, точки можно двигать');
   });
   show(false); refresh();
 }
-const unknit = () => { const f = S.flat; Object.assign(S, { img: f.img, taps: f.taps, box: f.box, flat: null, fit: null, contour: null, own: {}, tape: {} }); pid = tex = null; show(); refresh(); say('Это исходное фото. Обведите вещь рамкой'); };
+const unknit = () => { const f = S.flat; Object.assign(S, { img: f.img, taps: f.taps, box: f.box, flat: null, fit: null, contour: null, own: {} }); pid = tex = null; show(); refresh(); say('Это исходное фото. Обведите вещь рамкой'); };
 $('knit').onclick = () => { if (!busy) S.flat ? unknit() : knit(); };
 // Точки на развёрнутой вещи: двигаем правую половину, левая повторяет
 const spots = () => { const P = S.fit.P, d = S.fit.depth; return { neck: [P.x + P.neck, P.y], shoulder: [P.x + P.shoulder, P.y + P.slope], chest: [P.x + P.chest, P.y + P.armpit], hem: [P.x + P.hem, P.y + P.length], depth: [P.x, P.y + d], rib: [P.x + P.hem / 2, P.y + P.length - S.flat.rib], axis: [P.x, P.y + P.length * .6] }; };
@@ -108,7 +109,7 @@ function pull(k, x, y) {
   say({ neck: `Горловина: ${st(2 * P.neck)}`, shoulder: `Плечи: ${st(2 * P.shoulder)}`, chest: `Под мышками: ${st(2 * P.chest)}`, hem: `Низ: ${st(2 * P.hem)}`, depth: 'Низ выреза', rib: 'Верх резинки', axis: 'Середина переда' }[k]);
 }
 async function drop(k) {
-  for (const n of { neck: ['neck', 'slope', 'armhole', 'length', 'neck_depth'], shoulder: ['shoulders', 'slope', 'armhole'], chest: ['chest', 'armhole'], hem: ['hem', 'length'], depth: ['neck_depth'], rib: ['rib'], axis: [] }[k]) { delete S.own[n]; delete S.tape[n]; }
+  for (const n of { neck: ['neck', 'slope', 'armhole', 'length', 'neck_depth'], shoulder: ['shoulders', 'slope', 'armhole'], chest: ['chest', 'armhole'], hem: ['hem', 'length'], depth: ['neck_depth'], rib: ['rib'], axis: [] }[k]) delete S.own[n];
   const keep = { P: S.fit.P, depth: S.fit.depth }, go = () => api('pose', post({ id: pid, ...keep }));
   await work('Пересчитываю…', async () => {
     let r; try { if (!pid) throw Object.assign(Error(), { code: 404 }); r = await go(); } catch (e) { // программу перезапускали: развернём фото ещё раз, точки оставим
@@ -172,7 +173,7 @@ async function overlay() {
   if (!S.img) return; const { w, h } = S.img, r = Math.max(w, h) / 110, o = $('over'), no = ++turnNo; o.setAttribute('viewBox', `0 0 ${w} ${h}`);
   let s = S.contour ? `<path d="${line(S.contour)}" fill="#ff5a36" fill-opacity=".14" stroke="#ff5a36" stroke-width="${r * .35}"/>` : '';
   const dots = S.taps.map(([x, y, k]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${k ? '#fff' : '#17211f'}" stroke="${k ? '#17211f' : '#fff'}" stroke-width="${r * .35}"/>`).join('');
-  o.innerHTML = s + dots; $('legend').hidden = !((S.contour || S.flat) && K && S.fit); $('legend').lastElementChild.lastChild.textContent = S.target ? 'выкройка по схеме, другой размер' : 'выкройка по схеме';
+  o.innerHTML = s + dots; $('legend').hidden = !((S.contour || S.flat) && K && S.fit); $('legend').lastElementChild.lastChild.textContent = inHand() ? 'выкройка по схеме' : 'выкройка на выбранный размер';
   if (S.flat && S.fit) o.innerHTML += dotted();
   if (!S.fit || !K) return;
   const q = cmPx(), b = back(K), px = Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v * q]));
@@ -182,9 +183,15 @@ async function overlay() {
 }
 
 // ---------- мерки и расчёт ----------
-const sized = () => num(S.real) && +S.real >= 10 && +S.real <= 150;
-const cmPx = () => S.cm || (S.flat && !sized() ? S.flat.stitch * S.gs / 10 : S.fit.px[S.what] / +S.real); // пикселей в сантиметре
+// Размер даёт человек, для которого вяжем. Если вещь в руках и её измерили, размер берётся с неё
+const sized = () => num(S.real) && +S.real >= 10 && +S.real <= 150, inHand = () => !!S.cm || sized(), man = () => Body.person(S.who, { chest: S.bust, wrist: S.wrist }), style = () => ({ cut: S.cut, kind: S.fit.kind, hidden: !!S.flat }), free = () => S.ease === 'photo' ? Body.scale(S.fit.px, man(), style()).ease : +S.ease;
+const cmPx = () => S.cm || (sized() ? S.fit.px[S.what] / +S.real : S.fit.px.chest / Body.width(man(), free())); // пикселей в сантиметре
 function fromPhoto() {
+  if (!inHand()) {
+    const m = Body.dress(S.fit.px, man(), free(), style()); m.rib = S.flat ? Math.max(.5, S.flat.rib / cmPx()) : Math.min(6, m.length * .08); m.band = 3;
+    m.collar = Math.max(m.collar, 2.5); m.neck_back = Math.min(m.neck_back, 4); m.neck_depth = Math.max(m.neck_depth, m.neck_back, S.neckline === 'v' ? m.neck * .95 : 0);
+    for (const k in m) m[k] = Math.round(m[k] * 2) / 2; return m;
+  }
   const q = cmPx(), m = {}; for (const k in DIMS) if (k !== 'rib' && k !== 'band') m[k] = S.fit.px[k] / q;
   m.rib = Math.min(6, m.length * .08); m.band = 3; m.collar = Math.max(m.collar, 2.5); m.neck_back = Math.min(m.neck_back, 4); m.neck_depth = Math.max(m.neck_depth, m.neck_back);
   // мыс мельче ширины горловины не вяжут; точнее его показывают тапом
@@ -195,31 +202,39 @@ function fromPhoto() {
     m.rib = Math.max(.5, S.flat.rib / q); m.sleeve = Math.max(10, 75 * Math.min(1, m.chest / 42) ** .8 - m.shoulders / 2); m.cuff = m.puff = Math.min(13, Math.max(6, m.chest * .2));
   }
   const fine = S.flat ? 10 : 2; for (const k in m) m[k] = Math.round(m[k] * fine) / fine; if (!S.cm && sized()) m[S.what] = +S.real;
-  if (S.target !== '' && +S.target >= 20 && +S.target <= 95) { const g = grade(m, +S.target); for (const k in g) m[k] = Math.round(g[k] * 2) / 2; }
   return m;
 }
-// Пока главные мерки не сняты сантиметром, а образец не связан, схема остаётся черновиком
-const TAPE = ['length', 'chest', 'hem', 'shoulders', 'neck', 'armhole', 'upper', 'sleeve', 'cuff'], gauge = () => [S.gs, S.gr, S.how].join('/');
-const unsure = m => TAPE.filter(k => used(k) && !(num(S.tape[k]) && +S.tape[k] === +m[k])).length + (S.swatch === gauge() ? 0 : 1);
+// Пока размеры не сверены, а образец не связан, схема остаётся черновиком
+const gauge = () => [S.gs, S.gr, S.how].join('/'), MAIN = ['chest', 'length', 'sleeve', 'cuff', 'neck'], seen = m => MAIN.filter(used).map(k => m[k]).join('/');
 function gate(m) {
-  for (const k of TAPE) { const e = $('t_' + k); e.parentElement.hidden = !used(k); e.placeholder = `${S.flat && ['sleeve', 'cuff'].includes(k) ? 'обычно' : 'с фото'} ${String(m[k]).replace('.', ',')}`; if (document.activeElement !== e) e.value = num(S.tape[k]) && +S.tape[k] === +m[k] ? S.tape[k] : ''; }
-  $('swatch').checked = S.swatch === gauge(); $('swatched').textContent = `Образец связан и отпарен, в 10 см получилось ${S.gs} ${hook() ? pl(+S.gs, 'столбик', 'столбика', 'столбиков') : pl(+S.gs, 'петля', 'петли', 'петель')} и ${S.gr} ${pl(+S.gr, 'ряд', 'ряда', 'рядов')}`;
-  const left = unsure(m); $('ready').textContent = left ? `Пока это черновик, вязать рано. Осталось проверить: ${left}` : K.warn.length ? 'Мерки и образец проверены. Осталось замечание выше, под мерками' : 'Мерки и образец проверены'; $('gate').classList.toggle('done', !left);
+  $('fits').checked = S.fits === seen(m); $('swatch').checked = S.swatch === gauge();
+  $('fitted').textContent = `Размеры сверены с вещью, которая хорошо сидит: ${MAIN.filter(used).map(k => `${DIMS[k][0].toLowerCase()} ${cm(m[k])}`).join(', ')} см`;
+  $('swatched').textContent = `Образец связан и отпарен, в 10 см получилось ${S.gs} ${hook() ? pl(+S.gs, 'столбик', 'столбика', 'столбиков') : pl(+S.gs, 'петля', 'петли', 'петель')} и ${S.gr} ${pl(+S.gr, 'ряд', 'ряда', 'рядов')}`;
+  const left = 2 - $('fits').checked - $('swatch').checked; $('ready').textContent = left ? `Пока это черновик, вязать рано. Осталось проверить: ${left}` : K.warn.length ? 'Размеры и образец проверены. Осталось замечание выше, под размерами' : 'Размеры и образец проверены'; $('gate').classList.toggle('done', !left);
 }
+// Плотность самой вещи на фото: с ней рисунок ложится петля в петлю. Для ребёнка вещь меньше целиком, и пряжа нужна тоньше.
+// Подставляем, пока человек не вписал свою
+function suit() {
+  if (!S.flat || !S.fit || !inHand() && !man()) return null;
+  const z = inHand() ? 0 : Body.scale(S.fit.px, man(), style()), k = 10 * (z && man().group !== 'c' ? 1 / z.k : cmPx()), gs = Math.round(2 * k / S.flat.stitch) / 2, gr = Math.round(2 * k / S.flat.row) / 2;
+  if (!S.mine && gs >= 5 && gr <= 70) { S.gs = gs; S.gr = gr; $('gs').value = gs; $('gr').value = gr; } return [gs, gr];
+}
+const thick = n => n < 12 ? 'очень толстая' : n < 16 ? 'толстая' : n < 21 ? 'средняя' : n < 27 ? 'тонкая' : 'очень тонкая';
 const num = v => String(v).trim() !== '' && Number.isFinite(+v);
 function refresh() {
-  $('right').hidden = !S.fit; const ok = S.fit && (S.cm || S.flat || sized());
+  $('right').hidden = !S.fit; const ok = S.fit && (inHand() || man()), like = suit();
   const errs = [], warns = []; K = null;
   $('counted').hidden = !S.flat; $('a4').hidden = !!S.flat; $('knit').hidden = !S.fit || !!S.cm; $('knit').textContent = S.flat ? 'Вернуть исходное фото' : 'Развернуть по петлям'; $('undo').hidden = $('turn').hidden = !!S.flat;
-  if (S.flat) { const f = S.flat, n = Math.round(S.fit.px.chest / f.stitch), r = Math.round(S.fit.px.length / f.row), k = 10 * cmPx() / f.stitch; $('counted').textContent = `На вещи ${n} ${pl(n, 'петля', 'петли', 'петель')} в ширину и ${r} ${pl(r, 'ряд', 'ряда', 'рядов')} в высоту. ` + (sized() ? `Её плотность: ${cm(k)} петли и ${cm(k * f.stitch / f.row)} ряда в 10 см.` : 'Схема повторит её петля в петлю. Если знаете настоящий размер, впишите его ниже.') + ' Рукав целиком по такому фото не измерить: его длину и ширину манжеты впишите сами.'; }
+  if (S.flat) { const f = S.flat, n = Math.round(S.fit.px.chest / f.stitch), r = Math.round(S.fit.px.length / f.row); $('counted').textContent = `На вещи ${n} ${pl(n, 'петля', 'петли', 'петель')} в ширину и ${r} ${pl(r, 'ряд', 'ряда', 'рядов')} в высоту.${like ? ` Чтобы рисунок лёг петля в петлю, нужна плотность ${String(like[0]).replace('.', ',')} × ${String(like[1]).replace('.', ',')}.` : ''}${inHand() ? '' : ' Рукав на фото обрезан, его длина взята по размеру человека.'}`; }
+  $('self').hidden = S.who !== 'own' || inHand(); $('who').disabled = $('ease').disabled = inHand(); $('yarn').textContent = num(S.gs) ? `Пряжа: ${thick(+S.gs)}.` : '';
+  $('wide').textContent = inHand() ? 'Размер взят с самой вещи.' : man() ? S.fit ? `С фото берём фасон, с человека размер. Ширина под мышками ${cm(Body.width(man(), free()))} см, ${free() ? `это на ${free()} см свободнее обхвата груди` : 'ровно по обхвату груди'}.` : '' : 'Впишите обхват груди, от 45 до 170 см.';
   $('sheeted').hidden = !S.cm; $('hand').hidden = !!S.cm;
-  if (S.fit && num(S.real) && !ok) errs.push('Проверьте длину: от 10 до 150 см');
+  if (S.fit && num(S.real) && !sized()) errs.push('Проверьте длину: от 10 до 150 см');
   const base = ok ? fromPhoto() : null, m = { ...base, ...S.own };
-  document.querySelector('details').hidden = !ok;
+  $('sizes').hidden = !ok;
   if (ok) {
     for (const k in DIMS) { const e = $('d_' + k); if (document.activeElement !== e) e.value = m[k]; e.parentElement.hidden = !used(k); }
     for (const [k, n, a, b] of [['gs', 'Петель в 10 см', 5, 50], ['gr', 'Рядов в 10 см', 5, 70]]) if (!num(S[k]) || +S[k] < a || +S[k] > b) errs.push(`${n}: от ${a} до ${b}`);
-    if (S.target !== '' && !(+S.target >= 20 && +S.target <= 95)) errs.push('Другая ширина: от 20 до 95 см');
     if (S.gram !== '' && !(+S.gram >= .5 && +S.gram <= 40)) errs.push('Вес квадрата: от 0,5 до 40 г');
     for (const k in DIMS) if (used(k) && (!num(m[k]) || +m[k] < DIMS[k][1] || +m[k] > DIMS[k][2])) errs.push(`${DIMS[k][0]}: вышло ${String(m[k]).replace('.', ',')} см, а бывает от ${DIMS[k][1]} до ${DIMS[k][2]}`);
     if (!errs.length) {
@@ -235,11 +250,11 @@ function refresh() {
 }
 $('dims').innerHTML = Object.entries(DIMS).map(([k, [t]]) => `<label><span>${t}</span><input id="d_${k}" type="number" inputmode="decimal" step="0.5"></label>`).join('');
 for (const k in DIMS) $('d_' + k).oninput = e => { S.own[k] = e.target.value; refresh(); };
-for (const k of ['what', 'real', 'gs', 'gr', 'how', ...Object.keys(SHAPES)]) $(k).oninput = e => { S[k] = e.target.value; if (k === 'what' || k === 'real' || k === 'target') { S.own = {}; S.tape = {}; } if (k === 'front') S.done = { ...S.done, front: 0, left: 0, right: 0 }; if (k === 'cut' && S.fit && (S.cut === 'none') !== (S.fit.kind === 'none')) return cut(); // без рукавов: вещь нужно измерить заново
+for (const k of ['what', 'real', 'gs', 'gr', 'how', ...Object.keys(SHAPES)]) $(k).oninput = e => { S[k] = e.target.value; if (['what', 'real', 'who', 'ease', 'bust', 'wrist'].includes(k)) S.own = {}; if (k === 'gs' || k === 'gr') S.mine = true; if (k === 'front') S.done = { ...S.done, front: 0, left: 0, right: 0 }; if (k === 'cut' && S.fit && (S.cut === 'none') !== (S.fit.kind === 'none')) return cut(); // без рукавов: вещь нужно измерить заново
   refresh(); };
-$('reset').onclick = () => { S.own = {}; S.tape = {}; refresh(); };
-$('tape').innerHTML = TAPE.map(k => `<label><span>${DIMS[k][0]}</span><input id="t_${k}" type="number" inputmode="decimal" step="0.5"></label>`).join('');
-for (const k of TAPE) $('t_' + k).onchange = e => { const v = e.target.value; if (num(v)) { S.tape[k] = v; S.own[k] = v; } else { delete S.tape[k]; delete S.own[k]; } refresh(); };
+$('reset').onclick = () => { S.own = {}; refresh(); };
+$('fits').onchange = e => { S.fits = e.target.checked ? seen(K.m) : ''; refresh(); };
+$('who').innerHTML = Object.entries(Body.TABLE).map(([g, [t, r]]) => `<optgroup label="${t}">${r.map(v => `<option value="${g}-${v[0]}">${g === 'c' ? '' : t + ' '}${v[0]}, грудь ${cm(v[1])} см</option>`).join('')}</optgroup>`).join('') + '<option value="own">Свои мерки</option>';
 $('swatch').onchange = e => { S.swatch = e.target.checked ? gauge() : ''; refresh(); };
 
 // ---------- рисунок с фото ----------
@@ -259,13 +274,21 @@ function colorize() {
   const half = Math.max(F.chest, F.hem), chest = K.W / s; let body = (u, v) => look(tex[0], .5 + u / chest * F.chest / half, v / (K.T / q));
   if (S.flat) { // петля схемы ложится точно на петлю фото; сдвиг сетки подбираем так, чтобы внутри клеток было меньше смеси цветов
     // плотность почти как у вещи: считаем петлями и рядами, а не сантиметрами, иначе к низу набегает лишний ряд
-    const { stitch, row } = S.flat, even = (a, b) => Math.abs(a / b - 1) < .06, one = even(S.fit.px.chest / stitch, K.W) && even(S.fit.px.length / row, K.T), ux = one ? s * stitch : k, vy = one ? q * row : k;
-    const put = (dx, dy) => (u, v) => [.5 + (u * ux + dx * stitch) / 2 / half, (v * vy + dy * row) / F.length], im = tex[0], mess = f => {
-      let t = 0; for (let y = Math.round(.06 * K.T); y < .9 * K.T; y++) for (let x = -K.W * .35; x < K.W * .35; x++) { const c = [[-.34, -.2], [0, -.2], [.34, -.2], [-.34, .2], [0, .2], [.34, .2]].map(([i, j]) => { const [a, b] = f((Math.round(x) + i) / s, (Math.round(y) + .5 + j) / q), p = 4 * (Math.round(b * im.height) * im.width + Math.round(a * im.width)); return [im.data[p] - im.data[p + 1], im.data[p + 1] - im.data[p + 2]]; }); for (const z of [0, 1]) { const w = Math.max(...c.map(v => v[z])) - Math.min(...c.map(v => v[z])); if (w > 60) t += Math.min(160, w); } } return t; };
-    let best = [Infinity]; for (let i = -5; i < 5; i++) for (let j = -5; j < 6; j++) { const f = put(i / 10, j / 10), v = mess(f); if (v < best[0]) best = [v, f, i / 10, j / 10]; } S.flat.shift = best.slice(2);
-    body = (u, v) => look(im, ...best[1](u, v));
+    // рисунок переносим петля в петлю от середины вещи, в другом размере меняется только фон вокруг. С совсем другой пряжей держим его размер в сантиметрах
+    const { stitch, row } = S.flat, T0 = S.fit.px.length / row, like = suit(), near = [10 * s / like[0], 10 * q / like[1]], [rs, rr] = near.every(v => Math.abs(v - 1) < .2) ? [1, 1] : near;
+    const put = (dx, dy) => (u, v) => [.5 + (u * s / rs + dx) * stitch / 2 / half, (T0 * .45 + (v * q - K.T * .45) / rr + dy) / T0], im = tex[0], mess = (f, y) => {
+      let t = 0; for (let x = -K.W * .35; x < K.W * .35; x++) { const c = [[-.34, -.2], [0, -.2], [.34, -.2], [-.34, .2], [0, .2], [.34, .2]].map(([i, j]) => { const [a, b] = f((Math.round(x) + i) / s, (y + .5 + j) / q), p = 4 * (Math.round(b * im.height) * im.width + Math.round(a * im.width)); return [im.data[p] - im.data[p + 1], im.data[p + 1] - im.data[p + 2]]; }); for (const z of [0, 1]) { const w = Math.max(...c.map(v => v[z])) - Math.min(...c.map(v => v[z])); if (w > 60) t += Math.min(160, w); } } return t; };
+    // у вышитой надписи и ввязанного рисунка сетка сдвинута по-разному: подбираем сдвиг для каждой полосы рисунка отдельно
+    const moves = []; for (let i = -5; i < 5; i++) for (let j = -5; j < 6; j++) moves.push(put(i / 10, j / 10));
+    const cost = Array.from({ length: K.T }, (_, y) => y < K.T * .06 || y > K.T * .9 ? null : moves.map(f => mess(f, y))), busyRow = cost.map(c => !!c && Math.min(...c) > 300), plan = Array(K.T).fill(put(0, 0));
+    for (let y = 0; y < K.T;) { if (!busyRow[y]) { y++; continue; } let e = y; while (e < K.T && (busyRow[e] || busyRow[e + 1] || busyRow[e + 2])) e++;
+      let best = [Infinity]; moves.forEach((f, k) => { let t = 0; for (let r = y; r < e; r++) t += cost[r] ? cost[r][k] : 0; if (t < best[0]) best = [t, f]; }); for (let r = Math.max(0, y - 2); r < Math.min(K.T, e + 2); r++) plan[r] = best[1]; y = e + 1; }
+    const same = Color.kin(Color.lab(S.fit.color)), spots = [-.4, -.2, 0, .2, .4];
+    body = (u, v) => { const f = plan[Math.max(0, Math.min(K.T - 1, Math.floor(v * q)))], a = [];
+      for (const i of spots) for (const j of spots) { const [x, y] = f(u + i / s, v + j / q), X = Math.round(x * im.width - .5), Y = Math.round(y * im.height - .5), p = 4 * (Y * im.width + X); if (X >= 0 && Y >= 0 && X < im.width && Y < im.height && im.data[p + 3] > 200) a.push([im.data[p], im.data[p + 1], im.data[p + 2]]); }
+      return a.length > 8 ? Color.cell(a, same) : null; };
   }
-  for (const n of ['front', 'left', 'right']) if (K.parts[n]) parts[n] = grid(K.parts[n], body, K.T);
+  for (const n of ['front', 'left', 'right']) if (K.parts[n]) { parts[n] = grid(K.parts[n], body, K.T); if (S.flat) parts[n] = Color.settle(parts[n]); }
   if (S.motif === 'stripes') { // полосы берём с переда: спинка такая же, рукав совпадает с корпусом у подмышки
     const main = parts.front || parts.left, z = Color.paint({ main }, 'stripes', +S.colors || 2); if (!z) return null;
     const at = Color.extend(z.cells.main.map(r => r[0])), to = K.up ? K.under : K.L, fill = (P, f) => P.rows.map((_, i) => Array(P.W).fill(f(i)));
@@ -276,6 +299,7 @@ function colorize() {
   const wide = Math.max(S.fit.px.upper, S.fit.px.puff) * 1.15, grow = chest / (S.fit.px.chest / k);
   if (K.parts.sleeve) for (const n of [1, 2]) parts['s' + n] = grid(K.parts.sleeve, (u, v) => look(tex[n], Math.abs(u) / grow * k / wide, (seam + v) / (seam + K.L / q)), K.L);
   const z = Color.paint(parts, S.motif, +S.colors || 16); // резинка снизу одного цвета: там на фото только тени подворота
+  if (z && S.flat) { const r = z.cells.front || z.cells.left, at = K.rib + 1; z.cramped = [at, at + 1].some(i => r[i]?.filter(Boolean).length > 2) || r.filter((c, i) => i > at && (c[K.parts[z.cells.front ? 'front' : 'left'].rows[i].seg[0][0]] > 0)).length > 3; }
   if (z) for (const [n, rows] of Object.entries(z.cells)) { const P = part(n), k = P.rows.filter(r => r.rib).length, c = {}; rows.slice(0, k).flat().forEach(v => { c[v] = (c[v] || 0) + 1; }); const main = +Object.entries(c).sort((a, b) => b[1] - a[1])[0][0]; for (let i = 0; i < k; i++) rows[i].fill(main); }
   return z;
 }
@@ -306,12 +330,12 @@ function wool() {
   for (const [key] of list()) part(key).rows.forEach((r, i) => r.seg.forEach(([a, b]) => { if (!Z || !Z.cells[key]) n[0] += b - a; else for (let x = a; x < b; x++) n[Z.cells[key][i][x]]++; }));
   n[0] += K.pick * K.collar * K.q + (K.open ? 2 * K.edge * K.m.band * K.q : 0);
   const all = n.reduce((a, b) => a + b, 0), kg = v => `${Math.max(5, Math.ceil(v * g / 5) * 5)} г`;
-  const note = S.motif !== 'none' && tex && !Z ? '<p>На фото один цвет: рисунка не видно.</p>' : S.motif === 'picture' ? '<p>Спинку по этому фото не видно, она одного цвета.</p>' : '';
+  const tight = Z?.cramped ? '<p class="err">Рисунок не помещается на этот размер. Возьмите пряжу тоньше или размер больше.</p>' : '';
+  const note = tight + (S.motif !== 'none' && tex && !Z ? '<p>На фото один цвет: рисунка не видно.</p>' : S.motif === 'picture' ? '<p>Спинку по этому фото не видно, она одного цвета.</p>' : '');
   $('wool').innerHTML = (S.gram ? `<p><b>Пряжа: ${kg(all)}</b> с запасом 10%.</p>` : '') + (Z ? `<ul class="wool">${n.map((v, i) => `<li>${chip(i)} ${S.gram ? kg(v) : Math.round(v / all * 100) + '%'}</li>`).join('')}</ul>` : '') + note;
 }
 
 // ---------- выкройка ----------
-const cm = v => String(Math.round(v * 2) / 2).replace('.', ',');
 function pieces() {
   const { s, q } = K, mx = Math.max(...['front', 'left', 'back', 'sleeve'].map(n => K.parts[n] ? K.parts[n].rows.length / q : 0)), wide = Math.max(K.W, K.H) / s, k = Math.min(210 / mx, 200 / wide);
   const mk = (title, P, extra) => {

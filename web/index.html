@@ -21,18 +21,28 @@
   </section>
   <section id="right" hidden>
     <div id="sizebox">
-      <h2>Размер</h2>
-      <div id="sheeted" hidden><p>Размеры сняты по листу А4, фото выровнено.</p><button id="byhand">Измерить вручную</button></div>
+      <h2>На кого вяжем</h2>
+      <div class="grid two wide">
+        <label><span>Размер</span><select id="who"></select></label>
+        <label><span>Как сидит</span><select id="ease"><option value="photo">Как на фото</option><option value="2">По фигуре</option><option value="8">Обычно</option><option value="13">Свободно</option><option value="22">Оверсайз</option></select></label>
+      </div>
+      <div class="grid two wide" id="self" hidden>
+        <label><span>Обхват груди, см</span><input id="bust" type="number" inputmode="decimal" step="0.5" min="45" max="170" placeholder="например, 94"></label>
+        <label><span>От шеи сзади до запястья, см</span><input id="wrist" type="number" inputmode="decimal" step="0.5" min="35" max="110" placeholder="можно не указывать"></label>
+      </div>
+      <p id="wide" class="or"></p>
       <p id="counted" hidden></p>
-      <div id="hand"><div id="a4"><p>Если рядом с вещью лежит лист А4, нажмите кнопку, а потом на лист. Мерить ничего не нужно.</p>
+      <details id="inhand"><summary>Вещь у меня, могу измерить</summary>
+      <div id="sheeted" hidden><p>Размеры сняты по листу А4, фото выровнено.</p><button id="byhand">Не учитывать лист</button></div>
+      <div id="hand"><div id="a4"><p>Если рядом с вещью лежит лист А4, нажмите кнопку, а потом на лист.</p>
       <button id="sheet" aria-pressed="false">На фото есть лист А4</button>
       <p class="or">Или измерьте вещь сантиметром в одном месте. Длину мерьте от плеча у самой горловины до низа.</p></div>
       <div class="grid two">
         <label><span>Что измерили</span><select id="what"><option value="length">Длина от шеи до низа</option><option value="chest">Ширина под мышками</option><option value="sleeve">Рукав от плеча до края</option></select></label>
         <label><span>Сколько, см</span><input id="real" type="number" inputmode="decimal" step="0.5" min="10" max="150" placeholder="например, 62"></label>
-      </div></div>
+      </div></div></details>
       <h3>Плотность по образцу</h3>
-      <p>Свяжите квадратик 12 × 12 см, отпарьте и посчитайте в середине.</p>
+      <p>Свяжите квадратик 12 × 12 см, отпарьте и посчитайте в середине. <span id="yarn"></span></p>
       <div class="grid three">
         <label><span>Петель в 10 см</span><input id="gs" type="number" inputmode="decimal" step="0.5" min="5" max="50"></label>
         <label><span>Рядов в 10 см</span><input id="gr" type="number" inputmode="decimal" step="0.5" min="5" max="70"></label>
@@ -40,7 +50,6 @@
       </div>
       <div class="grid two wide">
         <label><span>Вес квадрата 10 × 10 см, г (для расхода пряжи)</span><input id="gram" type="number" inputmode="decimal" step="0.1" min="0.5" max="40" placeholder="можно не указывать"></label>
-        <label><span>Связать другой ширины, см (под мышками)</span><input id="target" type="number" inputmode="decimal" step="0.5" min="20" max="95" placeholder="как на фото"></label>
       </div>
       <h3>Крой</h3>
       <p>По контуру его не видно, выберите сами.</p>
@@ -54,13 +63,12 @@
         <label><span>Перенести с фото</span><select id="motif"><option value="none">Нет, один цвет</option><option value="stripes">Полосы</option><option value="picture">Рисунок по петлям</option></select></label>
         <label id="tones"><span>Сколько цветов</span><select id="colors"><option value="auto">Подобрать</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option><option>13</option><option>14</option><option>15</option><option>16</option></select></label>
       </div>
-      <details><summary>Мерки, см</summary><p>Сняты с фото. Исправьте, если измерили точнее.</p><div class="grid three" id="dims"></div><button id="reset">Вернуть с фото</button></details>
+      <details id="sizes"><summary>Размеры готовой вещи, см</summary><p>Можно поправить любой, схема пересчитается.</p><div class="grid three" id="dims"></div><button id="reset">Вернуть как было</button></details>
       <div id="msg" role="status"></div>
     </div>
   </section>
   <section id="result" hidden>
-    <div id="gate"><h2>До начала вязания</h2><p id="ready" role="status"></p><p>Мерки с фото бывают неточными. Измерьте вещь сантиметром и впишите, что получилось: схема пересчитается сама.</p>
-      <div class="grid three" id="tape"></div>
+    <div id="gate"><h2>До начала вязания</h2><p id="ready" role="status"></p><label class="tick"><input type="checkbox" id="fits"><span id="fitted"></span></label>
       <label class="tick"><input type="checkbox" id="swatch"><span id="swatched"></span></label></div>
     <h2>Выкройка</h2>
     <p>Размеры готовых деталей в сантиметрах, без швов.</p>
@@ -79,4 +87,4 @@
   </section>
 </main>
 <div class="now" id="nowbar" hidden><p id="now" aria-live="polite"></p><button id="back">Назад</button><button id="ok">Готово</button></div>
-<script src="pattern.js"></script><script src="color.js"></script><script src="app.js"></script></body></html>
+<script src="pattern.js"></script><script src="body.js"></script><script src="color.js"></script><script src="app.js"></script></body></html>

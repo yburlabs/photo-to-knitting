@@ -1,6 +1,6 @@
 # photo-to-knitting
 
-Photo of a sweater in, flat knitting pattern with rows out. Everything runs on your own computer, photos are not uploaded anywhere. The interface is in Russian.
+Found a sweater on the internet and want one like it? Photo in, flat knitting pattern with rows out. You do not need the garment: the photo gives the shape and the picture, you choose the size of the person. Everything runs on your own computer, photos are not uploaded anywhere. The interface is in Russian.
 
 ![The page: a striped sweater with the pattern drawn over it, sizes, cut and colours on the right](docs/page.jpg)
 
@@ -8,11 +8,12 @@ Photo of a sweater in, flat knitting pattern with rows out. Everything runs on y
 
 ## Close, tilted or cropped photos
 
-When the garment is knitted in stockinette and the stitches are visible, the program reads them from the photo (`stitches.py`). It finds the lattice of stitches and rows in the local spectrum, counts along it by phase, and unrolls the garment so that every stitch has the same width. No ruler is needed: the pattern repeats the garment stitch for stitch, or scales to one size you enter. The cropped half is taken from the other side by symmetry, and the points can be dragged.
+When the garment is knitted in stockinette and the stitches are visible, the program reads them from the photo (`stitches.py`). It finds the lattice of stitches and rows in the local spectrum, counts along it by phase, and unrolls the garment so that every stitch has the same width. No ruler is needed: the picture is transferred stitch for stitch, and a larger size only gets more plain stitches around it. The cropped half is taken from the other side by symmetry, and the points can be dragged.
 
 - On drawn fabric of 70 × 96 stitches, turned by up to 18° and tilted by up to 30°, the count is within one stitch.
 - On the one real close-up tried, the straight lines of the garment stay within 3 rows of 118, and two independent readings of the half width give 38.6 and 39.6 stitches.
-- Sleeves outside the frame cannot be measured. The page fills in a usual length and asks for a tape.
+- Sleeves outside the frame cannot be measured. Their length is taken from the arm length of the chosen size.
+- Small lettering comes out readable, not perfect. Fix single stitches with the pencil on the chart.
 - Photos where the stitches are too small are refused, not guessed.
 
 ## Run
@@ -31,15 +32,17 @@ To use it from a phone on the same Wi-Fi, run `uv run server.py --lan` and open 
 
 ## Use
 
-1. Lay the garment flat, sleeves away from the body, and take the photo from above with the whole garment in the frame.
+1. Open a photo. Best is a garment lying flat, seen from the front, with the sleeves away from the body.
 2. The program outlines the garment by itself. If it picked something else, draw a frame around the garment. Taps add or remove pieces.
-3. Put an A4 sheet next to the garment and tap it on the photo: the program takes the scale from it and levels the camera tilt. Without a sheet, type one real measurement in centimetres. Then type the gauge of your swatch. Optional: the weight of a 10 × 10 cm square for the amount of yarn, and another width if you want a different size.
+3. Choose who it is for: women XS to 5XL, men S to 5XL, children 2 to 16 years, or your own chest and wrist-to-wrist sizes. The fit is read from the photo and can be changed. The page suggests a gauge; knit a swatch and type yours.
 4. Choose the cut. The outline cannot show it:
    - sleeve: straight, raglan, round yoke, set-in, or none. Balloon sleeves are found from the outline;
    - front: solid or cardigan;
    - neck: round or V. For a deep neckline, tap its lowest point.
 5. Choose the colours: one colour, stripes, or a stitch-by-stitch picture from the photo, 2 to 6 colours.
-6. Compare the blue dashed pattern with the photo, correct the sizes, and knit row by row. Progress is kept in the browser.
+6. Compare the blue dashed pattern with the photo, compare the sizes with a garment that fits the person well, and knit row by row. Progress is kept in the browser.
+
+If you do have the garment, open «Вещь у меня, могу измерить»: put an A4 sheet next to it and tap the sheet on the photo, or type one real measurement.
 
 Knitting needles and single crochet are supported.
 
@@ -51,6 +54,7 @@ Knitting needles and single crochet are supported.
 | Find the key points | `server.py` | HRNet from [GarmentIQ](https://github.com/lygitdata/GarmentIQ), read both as a long and as a short sleeve |
 | Read the scale | `sheet.py` | Edges of the A4 sheet, camera pose, a top-down view of the photo |
 | Measure | `fit.py`, `shape.py` | CMA-ES moves the sizes of a flat sweater until it matches the outline |
+| Size for the person | `web/body.js` | Body tables plus the fit read from the photo: a long sleeve ends at the wrist, which tells how wide the garment is |
 | Take the colours | `shape.py`, `web/color.js` | The photo is flattened onto the pieces, colours are grouped, crooked stripes are straightened |
 | Count stitches and rows | `web/pattern.js` | Plain arithmetic, then an independent recount of every row and seam |
 | Show the pattern | `web/app.js` | Pieces, chart, rows, and the pattern drawn back over the photo |
@@ -67,19 +71,23 @@ No language model is involved.
 - Published patterns: for the sizes and gauge of five DROPS Design patterns (30 sizes) our stitch counts differ by at most 3 in body and sleeve widths, 8 in the 400-stitch yoke round, and the height of the sleeve cap by at most 2.5 cm (`tests/published.test.js`).
 - Virtual knitter: up to 16,000 random size sets knitted from the row words alone. Every piece matches its chart and the requested sizes within one stitch or row (`tests/knitter.test.js`).
 - Virtual sewing: pieces are sewn with springs and laid flat (`tests/test_sew.py`). On 23 real garments the straight sleeve comes out within 1.5 cm of the requested sizes, raglan and set-in sleeves lie a median 0.8 and 1.2 cm short, 7 cm at worst on a very long narrow sleeve. Both edges of every seam are compared in length. The model knows nothing of yarn, so it only tests the geometry.
-- Nobody has knitted a garment from these patterns yet. The page calls a pattern a draft until the main sizes are taken with a tape and a swatch is made.
+- Sizes for a person: 5,609 of 5,625 combinations of size, fit and cut give a pattern that adds up, the rest are refused with a reason (`tests/body.test.js`). The length is an estimate: the program assumes the garment in the photo is a middle size.
+- The page calls a pattern a draft until the sizes are compared with a garment that fits and a swatch is made.
 - Stitch counts: 200,000 random size sets over 20 cuts. Every pattern it produced adds up; sizes that cannot be knitted are refused with a reason.
 
 Nobody has knitted from these patterns yet. Start with a swatch.
 
 ## Not supported
 
-Photos of a garment on a person, reading stitches from the photo, cables and lace. Short rows in the round yoke raise the back by 4 cm at most; a deeper round neck needs another cut. The back of a picture garment is plain: one photo does not show it.
+Photos of a garment on a person, reading small stitches, cables and lace. Short rows in the round yoke raise the back by 4 cm at most; a deeper round neck needs another cut. The back of a picture garment is plain: one photo does not show it.
 
 ## Test
 
 ```
 node tests/pattern.test.js
+node tests/knitter.test.js
+node tests/published.test.js
+node tests/body.test.js
 node tests/color.test.js
 uv run --no-project --with pytest --with numpy --with opencv-python-headless --with cma --with scipy pytest tests
 uvx ruff check .
@@ -87,7 +95,7 @@ uvx ruff check .
 
 ## Credits
 
-Other sizes follow the [Craft Yarn Council](https://www.craftyarncouncil.com/standards/woman-size) tables for women.
+Body sizes follow the Craft Yarn Council tables ([women](https://www.craftyarncouncil.com/standards/woman-size), [men](https://www.craftyarncouncil.com/standards/man-size), children).
 
 Garments in the screenshot and in the tests above come from the [Clothing Dataset for Second-Hand Fashion](https://zenodo.org/records/13788681), CC BY 4.0.
 
