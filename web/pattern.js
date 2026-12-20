@@ -156,7 +156,10 @@
     if (!err.length && yoke) { // перед и спинка до подмышек одинаковые, дальше всё вяжется по кругу
       const cut = P => { const rows = P.rows.slice(0, A + 1), [a, b] = rows[A].seg[0]; return { ...P, rows, last: b - a, live: true }; };
       parts.back = cut(whole(null)); if (open) { parts.left = cut(half(N, true)); parts.right = cut(half(N, false)); } else parts.front = cut(whole(N));
-      rounds = circle(ring, top1, ah - 2);
+      // спинка выше переда: сзади добавляем пары укороченных рядов, сам круг настолько же ниже
+      const low = vee ? 0 : even(Math.min(m.neck_back, m.neck_depth) * q), want = vee ? 0 : Math.round(Math.min(4, m.neck_depth - low / q) * q / 2);
+      for (let p = Math.max(0, want); p >= 0 && !rounds; p--) rounds = circle(ring, top1, ah - 2 - low - 2 * p, p);
+      if (rounds && !vee) { rounds.low = low; N.K = T + 1 - low - 2 * rounds.pairs; }
       if (rounds) parts.yoke = rounds; else err.push('Кокетка слишком мелкая или горловина слишком узкая');
     } else if (!err.length) {
       parts.back = whole(raglan ? null : neckline(Math.min(m.neck_back, m.neck_depth), null, open0));
@@ -164,7 +167,7 @@
     }
     // Кокетка: ровные убавки, чем ближе к горловине, тем чаще. Считаем полный круг и вычитаем планку или мыс.
     // Целый перед вяжется по кругу, с разрезом и от начала мыса — туда и обратно
-    function circle(n0, n1, h) {
+    function circle(n0, n1, h, pairs) {
       if (n1 >= n0 || n1 < 20 || h < 12) return null;
       const k = Math.max(3, Math.ceil(Math.log(n1 / n0) / Math.log(.72))), turn = open || N.K <= A ? 0 : N.K - A, at = new Set(N.at), rows = [];
       const when = Array.from({ length: k }, (_, i) => { const r = Math.round(h * (.38 + .56 * i / (k - 1))); return !turn || r > turn ? r - (r % 2 ? 0 : 1) : r >= turn - 1 ? turn + 1 : r; }); // в поворотных рядах убавляем по лицевой, но не там, где начат мыс
@@ -175,10 +178,23 @@
         if (y === N.K) { d.push(open ? ['mark', 0, 'v'] : ['vee', N.mid, (odd(full * (W - 2 * arm) / n0) - 1) / 2]); if (!open) n -= N.mid; }
         if (at.has(y)) { d.push(['neck', 1]); n -= 2; }
         if (i >= 0) { const to = i === k - 1 ? n1 : Math.round(n0 * (n1 / n0) ** ((i + 1) / k)); if (n < 2 * (full - to)) return null; d.push(['round', full - to, n]); n -= full - to; full = to; }
-        const a = Math.floor((n0 - n) / 2); rows.push({ seg: [[a, a + n]], d, rib: false });
+        const a = Math.floor((n0 - n) / 2);
+        // укороченные ряды: каждый поворот ближе к спинке. С разрезом они заменяют третий ряд, иначе идут после первого круга
+        if (pairs && r === (open ? 3 : 2)) {
+          const B = W - 2 * arm, S = c1 - 2 * arm, F = open ? side : B / 2, x = Array.from({ length: pairs }, (_, k) => Math.round(F * .6 - (F * .6 + S * .5) * (pairs > 1 ? k / (pairs - 1) : 0)));
+          if (x.some((v, k) => k && x[k - 1] - v < 2)) return null;
+          const add = (...seg) => { seg = seg.filter(([u, v]) => v > u).map(([u, v]) => [a + u, a + v]); const c = seg.reduce((t, [u, v]) => t + v - u, 0); rows.push({ seg, d: [['short', c, rows.length - r + 1 === 2 * pairs ? (open ? 'end' : 'start') : (rows.length - r + 1) % 2 ? 'back' : 'on']], rib: false, short: true, live: n }); };
+          for (let k = 0; k <= pairs; k++) { // вправо до поворота k и обратно
+            const was = k ? x[k - 1] : 0, now = x[k];
+            if (open) { const l = k ? F - was : 0; if (k === pairs) add([l, n]); else { add([l, n - F + now]); add([F - now, n - F + now]); } }
+            else { const l = k ? n - S - was : n; if (k === pairs) add([l, n]); else { add([0, B + S + now], [l, n]); add([0, B + S + now], [n - S - now, n]); } }
+          }
+          if (open) continue;
+        }
+        rows.push({ seg: [[a, a + n]], d, rib: false });
       }
       const split = open || turn === 0;
-      return { rows, W: n0, mid0: n0 / 2, cast: n0 - start, last: n, round: true, turn: split ? 0 : N.K > T ? h + 1 : turn - 1, live: true, join: split ? [side, c1 - 2 * arm, W - 2 * arm, c1 - 2 * arm, side] : [W - 2 * arm, c1 - 2 * arm, W - 2 * arm, c1 - 2 * arm] };
+      return { rows, W: n0, mid0: n0 / 2, cast: n0 - start, last: n, round: true, turn: split ? 0 : vee ? turn - 1 : rows.length + 1, pairs, low: 0, vee, live: true, join: split ? [side, c1 - 2 * arm, W - 2 * arm, c1 - 2 * arm, side] : [W - 2 * arm, c1 - 2 * arm, W - 2 * arm, c1 - 2 * arm] };
     }
     const around = even(2 * (arm + Math.round(ah * .75))); // петли по краю проймы
     const rim = yoke ? (rounds ? rounds.last : 0) : parts.back ? parts.back.mid + 2 * Math.round(parts.back.nd * .75) + 2 * t : 0;
@@ -206,6 +222,7 @@
     if (t === 'rag1') return `реглан: убавить 1 ${it} у бока`;
     if (t === 'neck1') return `убавить 1 ${it} у выреза`;
     if (t === 'mark') return w === 'v' ? 'отметить край маркером: начинается вырез' : 'отметить края маркерами: отсюда пришивается рукав';
+    if (t === 'short') return `укороченный ряд: провязать ${n} ${hook ? pl(n, 'столбик', 'столбика', 'столбиков') : w === 'back' ? 'изн.' : 'лиц.'}${w === 'end' ? ' до конца ряда' : w === 'start' ? ' до начала круга' : ', повернуть'}`;
     if (t === 'vee') return `провязать ${w}, ${hook ? 'пропустить' : 'закрыть'} ${n} ${pl(n, 'среднюю', 'средних', 'средних')} петлю переда, довязать круг до неё; дальше вязать туда и обратно`;
     if (t === 'split') return `провязать ${w}, ${hook ? 'пропустить' : 'закрыть'} ${n} ${pl(n, 'среднюю', 'средних', 'средних')}, провязать ${v}; дальше стороны вязать отдельно`;
     if (t === 'neck') return `убавить по 1 ${one} у горловины на каждой стороне`;
@@ -216,8 +233,8 @@
     const r = P.rows[i], hook = how === 'hook';
     if (P.round) { // до P.turn вяжем по кругу, дальше туда и обратно
       const ring = i < P.turn, base = hook ? 'столбики без накида' : ring ? 'круг лицевыми' : i % 2 ? 'изнаночные' : 'лицевые', j = P.join, t = r.d.map(d => say(d, how)).join('; ');
-      const on = i ? '' : j.length === 4 ? `соединить в круг: перед ${j[0]}, рукав ${j[1]}, спинка ${j[2]}, рукав ${j[3]}; ` : `собрать в один ряд: половина переда ${j[0]}, рукав ${j[1]}, спинка ${j[2]}, рукав ${j[3]}, половина переда ${j[4]}; `;
-      return on + (t && i ? t : t ? t + '; ' + base : base);
+      const on = i ? '' : j.length === 4 ? `соединить в круг: ${P.vee ? 'перед' : 'спинка'} ${j[0]}, рукав ${j[1]}, ${P.vee ? 'спинка' : 'перед'} ${j[2]}, рукав ${j[3]}; ` : `собрать в один ряд: половина переда ${j[0]}, рукав ${j[1]}, спинка ${j[2]}, рукав ${j[3]}, половина переда ${j[4]}; `;
+      return on + (r.short || t && i ? t : t ? t + '; ' + base : base);
     }
     if (!i) return hook ? `цепочка ${P.cast + 1}, провязать ${P.cast} ${pl(P.cast, 'столбик', 'столбика', 'столбиков')} без накида` : `набрать ${P.cast} ${pl(P.cast)}, резинка 1×1`;
     const base = hook ? 'столбики без накида' : r.rib ? 'резинка 1×1' : i % 2 ? 'изнаночные' : 'лицевые';
@@ -231,11 +248,11 @@
     for (const [id, P] of Object.entries(c.parts)) {
       let n = P.cast;
       P.rows.forEach((r, i) => {
-        for (const [t, k] of r.d) n += t in CHANGE ? CHANGE[t] : t === 'puff' ? k : -k;
-        if (sum(r) !== n) bad.push([id, i + 1, sum(r), n]);
+        for (const [t, k] of r.d) if (t !== 'short') n += t in CHANGE ? CHANGE[t] : t === 'puff' ? k : -k;
+        if (!r.short && sum(r) !== n) bad.push([id, i + 1, sum(r), n]);
         if (r.seg.some(([a, b]) => b - a < 1 || a < 0 || b > P.W || a % 1 || b % 1)) bad.push([id, i + 1, 'край']);
-        const p = P.rows[i - 1];
-        if (p && !r.d.length && JSON.stringify(p.seg) !== JSON.stringify(r.seg)) bad.push([id, i + 1, 'край без действия']);
+        const p = P.rows.slice(0, i).findLast(v => !v.short);
+        if (p && !r.short && !r.d.length && JSON.stringify(p.seg) !== JSON.stringify(r.seg)) bad.push([id, i + 1, 'край без действия']);
         // закрывать можно только в начале ряда: лицевой идёт справа налево, изнаночный слева направо
         if (p && !P.round && p.seg.length === r.seg.length) r.seg.forEach(([a, b], j) => { const [x, y] = p.seg[j]; if (a - x > 2 && i % 2 === 0 || y - b > 2 && i % 2) bad.push([id, i + 1, 'закрыто в конце ряда']); });
       });
@@ -247,8 +264,15 @@
     if (left && (left.cast + right.cast + c.gap !== b.cast || left.cast !== right.cast)) bad.push(['полочки с планкой не равны спинке']);
     const open = c.neck.mid + 2 * c.neck.dec, y = c.parts.yoke;
     if (y) { // петли кокетки — это всё, что осталось на спицах, а ряды вместе дают заданную длину
-      const on = P => sum(P.rows.at(-1)), front = f ? on(f) : on(left) + on(right), j = y.join, F = j.length === 4 ? j[0] : j[0] + j[4];
-      if (y.cast !== on(b) + front + 2 * on(sleeve) || len(b) + len(y) !== c.T || len(sleeve) + len(y) !== c.L) bad.push(['кокетка не сходится с деталями']);
+      const on = P => sum(P.rows.at(-1)), front = f ? on(f) : on(left) + on(right), j = y.join, F = j.length === 4 ? j[0] : j[0] + j[4], shorts = { rows: y.rows.filter(r => r.short) }, open0 = j.length === 5, tall = len(y) - (open0 || !len(shorts) ? 0 : 1) + y.low;
+      const cover = len(shorts) ? Array(y.W).fill(0) : null; for (const r of shorts.rows) for (const [a, b] of r.seg) for (let z = a; z < b; z++) cover[z]++;
+      if (y.cast !== on(b) + front + 2 * on(sleeve) || len(b) + tall !== c.T || len(sleeve) + tall !== c.L) bad.push(['кокетка не сходится с деталями']);
+      if (cover) { // укороченные ряды: спинка провязана больше всех, у середины переда добавки нет, к спинке ступени по 2 ряда
+        const n = y.cast, o = y.rows[0].seg[0][0], end = open0 ? 1 : 0, B = open0 ? [j[0] + j[1], j[0] + j[1] + j[2]] : [0, j[0]], got = cover.slice(o, o + n);
+        if (got.slice(...B).some(v => v !== 2 * y.pairs + end) || Math.min(...got) !== end || got.some((v, i) => i && Math.abs(v - got[i - 1]) > 2) || len(shorts) !== 2 * y.pairs + 1) bad.push(['укороченные ряды', y.pairs]);
+        // каждый ряд начинается там, где кончился прошлый
+        let pos = 0; shorts.rows.forEach((r, i) => { const s = r.seg.map(([a, b]) => [a - o, b - o]), right = i % 2 === 0, from = right ? (s.length > 1 || s[0][0] ? s.at(-1)[0] : 0) : s[0][1]; if (((from - pos) % n + n) % n) bad.push(['укороченный ряд начат не там', i + 1, from, pos]); pos = right ? (s[0][0] === 0 || open0 ? s[0][1] : n) : s.at(-1)[0]; });
+      }
       if (F !== front || j.at(-3) !== on(b) && j.length === 5 || j.reduce((a, v) => a + v) !== y.cast) bad.push(['порядок деталей в кокетке', j]);
       y.rows.forEach((r, i) => { for (const [t, n, w] of r.d) { if (t === 'round' && w < 2 * n) bad.push(['слишком частые убавки в кокетке']); if (t === 'round' && i >= y.turn && i % 2) bad.push(['убавки кокетки в изнаночном ряду', i + 1]); if (t === 'vee' && i !== y.turn - 1) bad.push(['мыс начат не там', i + 1, y.turn]); } });
       if (c.vee) { // всё, что убрано у мыса в деталях и в кокетке, вместе даёт его ширину
@@ -280,7 +304,7 @@
   // Размеры, которые получатся, если связать по схеме (петли и ряды обратно в сантиметры)
   function back(c) {
     const { s, q, m } = c, N = c.neck, sh = c.raglan || c.yoke ? m.shoulders : (c.W - 2 * c.arm) / s, slope = c.raglan || c.yoke ? m.slope : c.sd / q;
-    return { length: c.T / q, chest: c.W / s, hem: c.H / s, shoulders: sh, neck: c.yoke ? m.neck : c.NK / s, neck_depth: c.yoke ? m.neck_depth : N.nd / q, neck_back: c.raglan || c.yoke ? 0 : c.parts.back.nd / q,
+    return { length: c.T / q, chest: c.W / s, hem: c.H / s, shoulders: sh, neck: c.yoke ? m.neck : c.NK / s, neck_depth: c.yoke && !c.vee ? (c.parts.yoke.low + 2 * c.parts.yoke.pairs) / q : N.nd / q, neck_back: c.yoke ? c.parts.yoke.low / q : c.raglan ? 0 : c.parts.back.nd / q,
       slope, armhole: c.ah / q - (c.raglan || c.yoke ? slope : 0), sleeve: c.bare ? 0 : c.L / q - (c.raglan ? Math.hypot((sh - c.NK / s) / 2, slope) : c.yoke ? c.top : 0), cuff: c.c0 / s / 2, puff: c.cf / s / 2, upper: c.c1 / s / 2 };
   }
   const api = { calc, check, back, grade, rowText, sum, pl };

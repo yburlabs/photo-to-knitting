@@ -194,7 +194,7 @@ function colorize() {
   if (S.motif === 'stripes') { // полосы берём с переда: спинка такая же, рукав совпадает с корпусом у подмышки
     const main = parts.front || parts.left, z = Color.paint({ main }, 'stripes', +S.colors); if (!z) return null;
     const at = Color.extend(z.cells.main.map(r => r[0])), to = K.up ? K.under : K.L, fill = (P, f) => P.rows.map((_, i) => Array(P.W).fill(f(i)));
-    const cells = { back: fill(K.parts.back, at) }; if (K.parts.yoke) cells.yoke = fill(K.parts.yoke, i => at(K.A + 1 + i)); if (K.parts.sleeve) cells.s1 = cells.s2 = fill(K.parts.sleeve, i => at(K.A - 1 + i - to));
+    const cells = { back: fill(K.parts.back, at) }; if (K.parts.yoke) cells.yoke = fill(K.parts.yoke, i => at(K.A + K.parts.yoke.rows.slice(0, i + 1).filter(r => !r.short).length)); if (K.parts.sleeve) cells.s1 = cells.s2 = fill(K.parts.sleeve, i => at(K.A - 1 + i - to));
     for (const n of ['front', 'left', 'right']) if (K.parts[n]) cells[n] = fill(K.parts[n], at);
     return { colors: z.colors, cells };
   }
@@ -241,13 +241,13 @@ function pieces() {
   $('pcs').innerHTML = (P.front ? mk('Перед', P.front, body(K.yoke && P.front.rows.at(-1).seg.length < 2 ? P.front.last : K.yoke ? yawn(P.front) : F)) : mk('Левая полочка', P.left, g => cast(g) + tall(g) + arm(g) + chest(g, (K.W - K.gap) / 2)) + mk('Правая полочка', P.right, g => cast(g) + tall(g) + arm(g) + chest(g, (K.W - K.gap) / 2)))
     + mk('Спинка', P.back, body(K.yoke ? P.back.last : K.raglan ? K.B : K.NK))
     + (!P.sleeve ? '' : mk('Рукав, 2 детали', P.sleeve, g => span(K.up ? P.sleeve.last : K.c1) + tall(g) + cast(g) + (K.yoke ? '' : K.up ? v(g.x0 + g.w + 10, 34, g.y(K.under), cm(K.up / q), 1) + `<text x="160" y="${g.y(K.under) + 22}" text-anchor="middle">${cm(K.c1 / s)}</text>` : '')));
-  $('pcs').insertAdjacentHTML('beforeend', K.yoke ? `<div><h3>Кокетка, вид сверху</h3>${ring()}<p>Петли со всех деталей вяжутся вместе ${P.yoke.turn >= P.yoke.rows.length ? 'по кругу' : P.yoke.turn ? 'по кругу, от начала мыса туда и обратно' : 'туда и обратно'}: ${P.yoke.cast} → ${P.yoke.last}, высота ${cm(P.yoke.rows.length / q)} см, рядов с убавками по всей кокетке: ${P.yoke.rows.filter(r => r.d.some(d => d[0] === 'round')).length}.</p></div>` : '');
+  $('pcs').insertAdjacentHTML('beforeend', K.yoke ? `<div><h3>Кокетка, вид сверху</h3>${ring()}<p>Петли со всех деталей вяжутся вместе ${P.yoke.turn >= P.yoke.rows.length ? 'по кругу' : P.yoke.turn ? 'по кругу, от начала мыса туда и обратно' : 'туда и обратно'}: ${P.yoke.cast} → ${P.yoke.last}, высота ${cm(P.yoke.rows.filter(r => !r.short).length / q)} см${P.yoke.pairs ? `, спинка выше на ${cm(2 * P.yoke.pairs / q)} см` : ''}, рядов с убавками по всей кокетке: ${P.yoke.rows.filter(r => r.d.some(d => d[0] === 'round')).length}.</p></div>` : '');
   $('pcs').dataset.n = $('pcs').querySelectorAll('svg').length;
   const [r, gg, b] = yarn(); document.documentElement.style.setProperty('--yarn', `rgb(${r},${gg},${b})`);
 }
 // Кокетка сверху: наружный край держит подрезы, внутренний — горловину; пунктир — ряды с убавками
 function ring() {
-  const Y = K.parts.yoke, h = Y.rows.length, r1 = 118, r0 = Math.max(34, r1 * (Y.last + (K.vee ? K.neck.mid + 2 * K.neck.dec : K.gap)) / Y.W), R = i => r1 - (r1 - r0) * i / h, at = (r, a) => [160 + r * Math.sin(a), 145 + r * Math.cos(a)];
+  const Y = { ...K.parts.yoke, rows: K.parts.yoke.rows.filter(r => !r.short) }, h = Y.rows.length, r1 = 118, r0 = Math.max(34, r1 * (Y.last + (K.vee ? K.neck.mid + 2 * K.neck.dec : K.gap)) / Y.W), R = i => r1 - (r1 - r0) * i / h, at = (r, a) => [160 + r * Math.sin(a), 145 + r * Math.cos(a)];
   // a — угол от середины переда; разрез переда в ряду i, в долях оборота
   let full = Y.W; const cut = Y.rows.map(r => { for (const d of r.d) if (d[0] === 'round') full -= d[1]; return (full - (r.seg[0][1] - r.seg[0][0])) / full * Math.PI; }), L = cut.map((c, i) => at(R(i), c)), Q = cut.map((c, i) => at(R(i), -c)), j = Y.join, F = j.length === 4 ? j[0] : 2 * j[0] + (Y.W - Y.cast), e = F / Y.W * Math.PI, z = e + 2 * Math.PI * j[1] / Y.W;
   const arc = (r, a) => Array.from({ length: 73 }, (_, i) => at(r, a + (2 * Math.PI - 2 * a) * i / 72)), seam = a => `<path d="${line([at(r1, a), at(r0, a)], false)}" stroke="var(--soft)"/>`, word = (t, a, n) => { const [x, y] = at((r0 + r1) / 2 + 6, a); return `<text x="${x}" y="${y}" text-anchor="middle">${t}<tspan x="${x}" dy="18">${n}</tspan></text>`; };
@@ -260,13 +260,13 @@ const hook = () => S.how === 'hook';
 function steps() {
   const n = k => `${k} ${hook() ? pl(k, 'столбик', 'столбика', 'столбиков') : pl(k)}`, rib = hook() ? 'столбиками без накида' : 'резинкой 1×1', end = hook() ? '' : ', закройте свободно';
   const out = ['Отпарьте детали и дайте высохнуть по размерам выкройки.'];
-  if (K.yoke) { out[0] = 'Свяжите перед, спинку и два рукава до подреза, верхние петли не закрывайте.'; const r = K.parts.yoke; out.push(r.join.length === 5 ? 'Наденьте всё на круговые спицы по порядку: половина переда, рукав, спинка, рукав, другая половина переда. Свяжите кокетку туда и обратно.' : `Наденьте всё на круговые спицы по порядку: перед, рукав, спинка, рукав. Свяжите кокетку по кругу${K.vee ? ', а от начала мыса туда и обратно' : ''}.`); }
+  if (K.yoke) { out[0] = 'Свяжите перед, спинку и два рукава до подреза, верхние петли не закрывайте.'; const r = K.parts.yoke; out.push(r.join.length === 5 ? 'Наденьте всё на круговые спицы по порядку: половина переда, рукав, спинка, рукав, другая половина переда. Свяжите кокетку туда и обратно.' : `Наденьте всё на круговые спицы по порядку: ${K.vee ? 'перед, рукав, спинка, рукав' : 'спинка, рукав, перед, рукав'}. Свяжите кокетку по кругу${K.vee ? ', а от начала мыса туда и обратно' : ''}.`); if (r.pairs) out.push(`Укороченные ряды поднимают спинку на ${cm(2 * r.pairs / K.q)} см.${hook() ? '' : ' На каждом повороте сделайте накид, а в следующем полном ряду провяжите его вместе с соседней петлёй, чтобы не было дырок.'}`); }
   else if (K.raglan) out.push('Сшейте четыре шва реглана: скос рукава к скосу переда и спинки, ряд к ряду. Подрезы сшейте друг с другом.'); else out.push('Сшейте оба плеча.');
   const high = (K.neck.K - 1) / K.q, holes = Math.max(3, Math.round(high / 8) + 1), buttons = `на второй планке посередине сделайте ${holes} ${pl(holes, 'петлю', 'петли', 'петель')} для пуговиц на равном расстоянии`;
   if (K.open && K.vee) out.push(`Планка одной полосой: ${K.yoke ? `вместе с ${K.rim} петлями на спице наберите` : 'поднимите по краю'} ${n(2 * K.edge + 2 * Math.round(K.neck.nd * .75) + K.rim)} вверх по правой полочке, вокруг шеи и вниз по левой. Свяжите ${cm(+K.m.band)} см ${rib}${end}. По дороге посередине полосы сделайте ${holes} ${pl(holes, 'петлю', 'петли', 'петель')} для пуговиц ниже выреза.`);
   else {
     const band = Math.round(K.collar * K.q * .75);
-    out.push(K.yoke && !K.vee ? `Ворот: не снимая со спиц, свяжите ${n(K.pick)} ${rib} ${cm(K.collar)} см${end}. Спереди и сзади эта кокетка одной высоты.` : `Горловина: ${K.yoke ? `к ${K.rim} на спице поднимите петли по краям мыса, всего ${n(K.pick)},` : `поднимите по краю ${n(K.pick)}`} и свяжите ${cm(K.collar)} см ${rib} ${K.open ? 'туда и обратно' : 'по кругу'}${end}.${K.vee ? ' В каждом втором ряду убавляйте 2 петли в середине мыса.' : ''}`);
+    out.push(K.yoke && !K.vee ? `Ворот: не снимая со спиц, свяжите ${n(K.pick)} ${rib} ${cm(K.collar)} см${end}.` : `Горловина: ${K.yoke ? `к ${K.rim} на спице поднимите петли по краям мыса, всего ${n(K.pick)},` : `поднимите по краю ${n(K.pick)}`} и свяжите ${cm(K.collar)} см ${rib} ${K.open ? 'туда и обратно' : 'по кругу'}${end}.${K.vee ? ' В каждом втором ряду убавляйте 2 петли в середине мыса.' : ''}`);
     if (K.open) out.push(`Планки: вдоль каждой полочки вместе с краем ворота поднимите ${n(K.edge + band)}, свяжите ${cm(+K.m.band)} см ${rib}${end}; ${buttons}.`);
   }
   if (K.bare) out.push(`Проймы: поднимите по краю каждой ${n(K.around)}, свяжите 2 см ${rib}${end}.`);
@@ -280,7 +280,7 @@ function steps() {
 }
 
 // ---------- ряды ----------
-const part = (p = S.p) => K.parts[p[0] === 's' ? 'sleeve' : p], count = r => r.seg.map(([a, b]) => b - a).reverse().join(' + ');
+const part = (p = S.p) => K.parts[p[0] === 's' ? 'sleeve' : p], count = r => r.short ? r.live : r.seg.map(([a, b]) => b - a).reverse().join(' + ');
 function chart() {
   const P = part(), d = S.done[S.p] || 0, n = P.rows.length, cw = Math.max(3, ($('cbox').clientWidth - 60) / P.W) * (1 + zoom * .6), ch = cw * K.s / K.q, H = n * ch, W = P.W * cw + 58, c = $('chart');
   const r = Math.min(devicePixelRatio || 1, 2, 8000 / Math.max(W, H)); c.width = W * r; c.height = (H + 10) * r; c.style.width = W + 'px'; c.style.height = H + 10 + 'px';

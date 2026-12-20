@@ -61,7 +61,7 @@ Nobody has knitted from these patterns yet. Start with a swatch.
 
 ## Not supported
 
-Photos of a garment on a person, reading stitches from the photo, cables and lace. With a round neck, the round yoke has no short rows: its front neckline is as high as the back. The back of a picture garment is plain: one photo does not show it.
+Photos of a garment on a person, reading stitches from the photo, cables and lace. Short rows in the round yoke raise the back by 4 cm at most; a deeper round neck needs another cut. The back of a picture garment is plain: one photo does not show it.
 
 ## Test
 

@@ -14,4 +14,10 @@ for (const cut of ['drop', 'raglan', 'setin', 'none', 'yoke']) for (const front 
   if (bad.length) { failed = 1; console.log(JSON.stringify(bad.slice(0, 2))); }
   if (ok < 2500) { failed = 1; console.log('слишком много отказов'); }
 }
+// Проверка сама должна замечать порчу: ломаем укороченные ряды кокетки
+for (const front of ['solid', 'open']) for (const [name, spoil] of Object.entries({ 'убран ряд': (y, i) => y.rows.splice(i + 1, 1), 'сдвинут поворот': (y, i) => { y.rows[i + 1].seg[0][1] += 3; }, 'лишняя пара': (y, i) => y.rows.splice(i, 0, y.rows[i], y.rows[i + 1]), 'не та высота': y => { y.low += 2; } })) {
+  const c = calc({ cut: 'yoke', front, neckline: 'round', band: 3, upper: 18, gs: 20, gr: 28, chest: 50, hem: 48, length: 60, shoulders: 46, neck: 20, neck_depth: 8, neck_back: 2, slope: 4, armhole: 20, sleeve: 50, cuff: 10, rib: 5, collar: 3, puff: 0 }), y = c.parts.yoke;
+  if (check(c).length || !y.pairs) { failed = 1; console.log('кокетка', front, 'не сошлась', check(c)); }
+  spoil(y, y.rows.findIndex(r => r.short)); if (!check(c).length) { failed = 1; console.log('не замечено:', front, name); }
+}
 process.exit(failed);
