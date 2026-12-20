@@ -362,7 +362,7 @@ function wool() {
   const all = n.reduce((a, b) => a + b, 0), kg = v => `${Math.max(5, Math.ceil(v * g / 5) * 5)} г`;
   const tight = Z?.cramped ? '<p class="err">Рисунок не помещается на этот размер. Возьмите пряжу тоньше или размер больше.</p>' : '';
   const note = tight + (S.motif !== 'none' && tex && !Z ? '<p>На фото один цвет: рисунка не видно.</p>' : S.motif === 'picture' ? '<p>Спинку по этому фото не видно, она одного цвета.</p>' : '');
-  $('wool').innerHTML = (S.gram ? `<p><b>Пряжа: ${kg(all)}</b> с запасом 10%.</p>` : '') + (Z ? `<ul class="wool">${n.map((v, i) => `<li>${chip(i)} ${S.gram ? kg(v) : Math.round(v / all * 100) + '%'}</li>`).join('')}</ul>` : '') + note;
+  $('wool').innerHTML = (S.gram ? `<p><b>Пряжа: ${kg(all)}</b> с запасом 10%.</p>` : '') + (Z ? `<ul class="wool">${n.map((v, i) => `<li>${chip(i)} ${S.gram ? kg(v) : v < all / 100 ? `${v} ${hook() ? pl(v, 'столбик', 'столбика', 'столбиков') : pl(v, 'петля', 'петли', 'петель')}` : Math.round(v / all * 100) + '%'}</li>`).join('')}</ul>` : '') + note;
 }
 
 // ---------- выкройка ----------
