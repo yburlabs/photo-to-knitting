@@ -14,7 +14,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 RGB = np.zeros((40, 60, 3), np.uint8)
-GOOD = dict(worn="yes", kind="sweater", sleeve="raglan", neckline="v", front="solid", texture="plain")
+GOOD = dict(worn="yes", kind="sweater", sleeve="raglan", neckline="v", collar="wide", front="solid", texture="plain")
 
 
 def uri(a):

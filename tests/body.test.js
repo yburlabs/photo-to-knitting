@@ -102,4 +102,13 @@ const part = fine.length / all; console.log('размеры людей: схем
   assert.ok(r.n === 3 && r.off === 1 && Math.abs(r.v - onBody({ ratio: 1.01, lift: 45 }, S)) < 0.01, 'выпадающее откинуто, закрытый низ не мерили');
   assert.equal(many([{ ratio: 1, pose: ['raised'] }], S).length, null);
 }
+// горловина на человеке по виду горловины и спине человека: сверка с горловинами схем DROPS S–XXXL (петли / плотность) и розовым свитером
+{
+  const { neckOf, person } = require('../web/body.js');
+  const SIZES = ['S', 'M', 'L', 'XL', '2XL', '3XL'], DROPS = [['8952', 'regular', [33, 33, 33, 36, 39, 39], 1.6], ['9545', 'narrow', [28, 28, 30, 32, 34, 36], 1.6],
+    ['9560', 'wide', [41, 41, 43, 43, 45, 45], 1.6], ['10086', 'regular', [28, 30, 32], 1.4]];
+  for (const [id, collar, st, s] of DROPS) st.forEach((n, i) => { const got = neckOf(person('w-' + SIZES[i]), collar); assert.ok(Math.abs(got / (n / s) - 1) < 0.13, `${id} ${SIZES[i]}: ${got} против ${n / s}`); });
+  assert.ok(Math.abs(neckOf(person('w-M'), 'wide') / 28 - 1) < 0.05, 'розовый свитер');
+  assert.equal(neckOf(person('w-M')), neckOf(person('w-M'), 'regular'));
+}
 console.log('по телу ok');

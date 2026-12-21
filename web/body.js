@@ -49,6 +49,11 @@
     const pick = a => { if (!a.length) return null; const m = mid(a), keep = a.length > 2 ? a.filter(v => Math.abs(v / m - 1) <= 0.08) : a; return { v: mid(keep), n: a.length, off: a.length - keep.length, lo: Math.min(...a), hi: Math.max(...a) }; };
     return { length: pick(os.filter(o => o?.ratio && !blind(o)).map(o => onBody(o, b))), width: pick(os.filter(o => o?.width).map(o => onBodyWidth(o, b))) };
   }
+  // Ширина горловины с фото не читается (на 21 фото манекенов и 9 настоящих не связана с настоящей): зависит от модели вещи.
+  // Берём от ширины спины человека по виду горловины, который выбирают помощники. Доли по схемам DROPS: 9545 узкая 0,44–0,49,
+  // 8952 и 10086 обычная 0,48–0,55, 9560 широкая 0,60–0,68; розовый свитер-лодочка 28 см на M (спина 40) = 0,7
+  const NECK = { narrow: 0.46, regular: 0.53, wide: 0.68 };
+  const neckOf = (b, collar) => (NECK[collar] ?? NECK.regular) * b.cross;
   const dropParts = armhole => ({ cuff: 0.57 * armhole, neck: 1.25 * armhole });
   const onBody = (o, b) => (o.ratio + OVER + LIFT * ((o.lift ?? 45) - 45) / 45) * (b.wrist - b.cross / 2) * ARM[b.group];
   // ease: прибавка к обхвату груди, см; null — как у вещи на фото
@@ -64,6 +69,6 @@
     } else { m.sleeve = Math.max(m.sleeve, b.group === 'c' ? 6 : 9); m.cuff = Math.max(m.cuff, m.armhole * .8); }
     m.puff = Math.max(m.puff, m.cuff); return m;
   }
-  const api = { TABLE, person, width, scale, dress, onBody, onBodyWidth, onBodyArmhole, dropParts, straight, blind, many };
+  const api = { TABLE, person, width, scale, dress, onBody, onBodyWidth, onBodyArmhole, dropParts, straight, blind, many, neckOf };
   if (typeof module !== 'undefined') module.exports = api; else root.Body = api;
 })(globalThis);

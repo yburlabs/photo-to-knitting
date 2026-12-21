@@ -125,6 +125,7 @@ function heard() {
   else if (pose.includes('cut')) t.push('Низ вещи закрыт рамкой или обрезан краем фото: длину по телу не взять, она по контуру. Проверьте её в «Размерах готовой вещи».');
   else if (pose.includes('raised')) t.push('Руки подняты выше плеч: вещь задирается, длину по телу не взять, она по контуру. Проверьте её в «Размерах готовой вещи».');
   else if (pose.length) t.push(`Поза непростая (${pose.map(p => ({ bent: 'руки согнуты', turned: 'человек вполоборота' })[p]).join(', ')}): длина может ошибиться на 15%. Сверьте с фото.`);
+  if (S.body && !S.flat) t.push(`Ширину горловины по фото на человеке не прочесть: ${a.collar ? `горловина ${{ narrow: 'узкая', regular: 'обычная', wide: 'широкая' }[a.collar]}, ` : 'считаем обычной, '}берём от ширины спины. Проверьте её.`);
   if (S.body?.upper && S.cut === 'drop' && !Body.straight(S.body)) t.push('Рукав у плеча шире обычного прямого, похоже на фонарик: пройму берём по размеру человека.');
   if (S.drawn) t.push(S.body ? `Вещь разложила нейросеть: с неё берём фасон, длину по телу на фото. Рисунок она могла изменить.` : `Вещь разложила нейросеть, проверьте длину. На манекене с точными мерками она удлиняла вещь на 9–30%. Рисунок она тоже могла изменить.`);
   $('seen').textContent = t.join(' '); $('seen').hidden = !t.length;
@@ -256,8 +257,9 @@ function fromPhoto() {
     if (S.body && !S.flat && (all || !Body.blind(S.body))) m.length = all ? all.v : Body.onBody(S.body, man()); // раскладка длину врёт, низ на теле нет; закрытый низ не мерим
     if (S.body?.upper && !S.flat && S.cut === 'drop') { // пройма по рукаву у плеча, горловина и манжета из пропорций: спереди их не видно
       m.armhole = Body.straight(S.body) ? Body.onBodyArmhole(S.body, man()) : man().armhole + 1 + free() * .1; m.upper = Math.min(m.upper, m.armhole);
-      Object.assign(m, Body.dropParts(m.armhole)); m.puff = Math.max(m.puff, m.cuff);
+      m.cuff = Body.dropParts(m.armhole).cuff; m.puff = Math.max(m.puff, m.cuff);
     }
+    if (S.body && !S.flat) m.neck = Body.neckOf(man(), S.seen?.collar); // спереди горловину не прочесть: по спине человека и виду горловины
     m.rib = S.flat ? Math.max(.5, S.flat.rib / cmPx()) : Math.min(6, m.length * .08); m.band = 3;
     m.collar = Math.max(m.collar, 2.5); m.neck_back = Math.min(m.neck_back, 4); m.neck_depth = Math.max(m.neck_depth, m.neck_back, S.neckline === 'v' ? m.neck * .95 : 0);
     for (const k in m) m[k] = Math.round(m[k] * 2) / 2; return m;
