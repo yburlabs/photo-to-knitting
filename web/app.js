@@ -252,7 +252,7 @@ async function overlay() {
 
 // ---------- мерки и расчёт ----------
 // Размер даёт человек, для которого вяжем. Если вещь в руках и её измерили, размер берётся с неё
-const sized = () => num(S.real) && +S.real >= 10 && +S.real <= 150, inHand = () => !!S.cm || sized(), man = () => Body.person(S.who, { chest: S.bust, wrist: S.wrist }), style = () => ({ cut: S.cut, kind: S.fit.kind, hidden: !!S.flat }), both = () => S.more?.length ? Body.many([S.body, ...S.more], man()) : null, free = () => S.ease !== 'photo' ? +S.ease : S.body?.width && !S.flat ? Math.round(Math.max(0, Math.min(34, 2 * (both()?.width?.v ?? Body.onBodyWidth(S.body, man())) - man().chest))) : Body.scale(S.fit.px, man(), style()).ease; // на человеке свобода по ширине торса
+const sized = () => num(S.real) && +S.real >= 10 && +S.real <= 150, inHand = () => !!S.cm || sized(), man = () => Body.person(S.who, { chest: S.bust, wrist: S.wrist }), style = () => ({ cut: S.cut, kind: S.fit.kind, hidden: !!S.flat }), both = () => S.more?.length ? Body.many([S.body, ...S.more], man()) : null, free = () => S.ease !== 'photo' ? +S.ease : (both()?.width || Body.wide(S.body)) && !S.flat ? Math.round(Math.max(0, Math.min(34, 2 * (both()?.width?.v ?? Body.onBodyWidth(S.body, man())) - man().chest))) : Body.scale(S.fit.px, man(), style()).ease; // на человеке свобода по ширине торса
 const cmPx = () => S.cm || (sized() ? S.fit.px[S.what] / +S.real : S.fit.px.chest / Body.width(man(), free())); // пикселей в сантиметре
 function fromPhoto() {
   if (!inHand()) {

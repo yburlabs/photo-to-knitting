@@ -42,12 +42,14 @@
   // Рукав шире 0,4 руки у плеча (у прямых на манекенах 0,20–0,31) — фонарик или складки: по нему пройму не считаем
   const straight = o => o.upper <= 0.4;
   // Низ закрыт рамкой или краем кадра, или руки подняты выше плеч (на манекенах так не снимали): длину по телу не берём
+  // Руки выше плеч растягивают вещь вширь: на 3 фото DROPS ширина вышла на 21–22% больше. Ширину по таким фото не берём
+  const wide = o => !!o?.width && !o.pose?.includes('raised');
   const blind = o => !!o.pose && (o.pose.includes('cut') || o.pose.includes('raised'));
   // Несколько фото одной вещи: длина и ширина по каждому, середина. Из трёх и больше откидываем тех, кто дальше 8% от середины
   function many(os, b) {
     const mid = a => { const s = [...a].sort((x, y) => x - y), n = s.length; return n % 2 ? s[n >> 1] : (s[n / 2 - 1] + s[n / 2]) / 2; };
     const pick = a => { if (!a.length) return null; const m = mid(a), keep = a.length > 2 ? a.filter(v => Math.abs(v / m - 1) <= 0.08) : a; return { v: mid(keep), n: a.length, off: a.length - keep.length, lo: Math.min(...a), hi: Math.max(...a) }; };
-    return { length: pick(os.filter(o => o?.ratio && !blind(o)).map(o => onBody(o, b))), width: pick(os.filter(o => o?.width).map(o => onBodyWidth(o, b))) };
+    return { length: pick(os.filter(o => o?.ratio && !blind(o)).map(o => onBody(o, b))), width: pick(os.filter(o => o?.width && !o.pose?.includes('raised')).map(o => onBodyWidth(o, b))) };
   }
   // Ширина горловины с фото не читается (на 21 фото манекенов и 9 настоящих не связана с настоящей): зависит от модели вещи.
   // Берём от ширины спины человека по виду горловины, который выбирают помощники. Доли по схемам DROPS: 9545 узкая 0,44–0,49,
@@ -73,6 +75,6 @@
     } else { m.sleeve = Math.max(m.sleeve, b.group === 'c' ? 6 : 9); m.cuff = Math.max(m.cuff, m.armhole * .8); }
     m.puff = Math.max(m.puff, m.cuff); return m;
   }
-  const api = { TABLE, person, width, scale, dress, onBody, onBodyWidth, onBodyArmhole, dropParts, straight, blind, many, neckOf, sleeveOn, SHORT };
+  const api = { TABLE, person, width, scale, dress, onBody, onBodyWidth, onBodyArmhole, dropParts, straight, blind, many, neckOf, sleeveOn, SHORT, wide };
   if (typeof module !== 'undefined') module.exports = api; else root.Body = api;
 })(globalThis);

@@ -120,4 +120,9 @@ const part = fine.length / all; console.log('размеры людей: схем
   const short = sleeveOn(0.5, M, sh) + sh / 2, arm = M.wrist - M.cross / 2;
   assert.ok(Math.abs(short - (M.cross / 2 + arm / 2)) < 0.01 && short < M.wrist - 15, `короткий рукав до локтя: ${short}`);
 }
+{
+  const { wide, many, person } = require('../web/body.js');
+  assert.ok(wide({ width: 0.6, pose: [] }) && !wide({ width: 0.6, pose: ['raised'] }) && !wide(null), 'ширина при поднятых руках не берётся');
+  assert.equal(many([{ ratio: 1, width: 0.6, pose: ['raised'] }], person('w-S')).width, null);
+}
 console.log('по телу ok');
