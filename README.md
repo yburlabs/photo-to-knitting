@@ -117,4 +117,7 @@ Body sizes follow the Craft Yarn Council tables ([women](https://www.craftyarnco
 
 Garments in the screenshot and in the tests above come from the [Clothing Dataset for Second-Hand Fashion](https://zenodo.org/records/13788681), CC BY 4.0.
 
-MIT © Ybur AI Labs
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE) © Ybur AI Labs: free for personal use, study, research and non-profit work; no commercial use.
+Versions published before 21 December 2026 were under MIT.
