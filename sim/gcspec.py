@@ -21,6 +21,12 @@ Hc = (sl[0][0][1] - sl[0][0][0]) / s / 2
 dL = (float(os.environ.get("LEN", 1)) - 1) * Top
 U, ST, Top = U + dL, ST + dL, Top + dL
 Wh *= float(os.environ.get("WID", 1))
+# горловина, пройма и манжета, см: ширина горловины, глубина проймы (она же половина верха рукава), ширина манжеты в разложенном виде
+Nh = float(os.environ.get("NECKW", 2 * Nh)) / 2
+if "ARMH" in os.environ:
+    U = ST - float(os.environ["ARMH"])
+    Ht = float(os.environ["ARMH"])
+Hc = float(os.environ.get("CUFF", Hc))
 y0 = float(os.environ.get("NECK", 141)) - Top
 ang = float(os.environ.get("ANG", 40))  # угол рук манекена вниз от горизонтали
 ca, sa = math.cos(math.radians(ang)), math.sin(math.radians(ang))

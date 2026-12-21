@@ -235,6 +235,7 @@ function fromPhoto() {
   if (!inHand()) {
     const m = Body.dress(S.fit.px, man(), free(), style());
     if (S.body && !S.flat) m.length = Body.onBody(S.body, man()); // раскладка длину врёт, низ на теле нет
+    if (S.body?.upper && !S.flat && S.cut === 'drop') { m.armhole = Body.onBodyArmhole(S.body, man()); m.upper = Math.min(m.upper, m.armhole); }
     m.rib = S.flat ? Math.max(.5, S.flat.rib / cmPx()) : Math.min(6, m.length * .08); m.band = 3;
     m.collar = Math.max(m.collar, 2.5); m.neck_back = Math.min(m.neck_back, 4); m.neck_depth = Math.max(m.neck_depth, m.neck_back, S.neckline === 'v' ? m.neck * .95 : 0);
     for (const k in m) m[k] = Math.round(m[k] * 2) / 2; return m;

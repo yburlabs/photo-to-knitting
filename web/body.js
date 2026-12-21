@@ -34,6 +34,9 @@
   // Ширина на человеке: спереди видна ширина торса без рукавов (person.py, width). По ней свободу вещи угадать трудно: на тех же
   // 27 фото ошибка ширины в середине 3,7%, худшая 7,2%. Но это лучше, чем силуэт с руками: он давал на 12% уже
   const onBodyWidth = (o, b) => (0.2204 * o.width + 1.1383) * (b.wrist - b.cross / 2) * ARM[b.group] * (b.group === 'm' ? 1.0559 : 1);
+  // Пройма прямого рукава на человеке: ширина рукава поперёк плеча (person.py, upper). На 33 фото манекенов с проймами 17–24 см
+  // ошибка в середине 2%, худшая 11%. Горловину и манжету так взять не вышло: спереди они почти не зависят от настоящих
+  const onBodyArmhole = (o, b) => (1.179 * o.upper + 0.169) * (b.wrist - b.cross / 2) * ARM[b.group];
   const onBody = (o, b) => (o.ratio + OVER + LIFT * ((o.lift ?? 45) - 45) / 45) * (b.wrist - b.cross / 2) * ARM[b.group];
   // ease: прибавка к обхвату груди, см; null — как у вещи на фото
   function dress(p, b, ease, { cut = 'drop', kind = 'long', hidden = false } = {}) {
@@ -48,6 +51,6 @@
     } else { m.sleeve = Math.max(m.sleeve, b.group === 'c' ? 6 : 9); m.cuff = Math.max(m.cuff, m.armhole * .8); }
     m.puff = Math.max(m.puff, m.cuff); return m;
   }
-  const api = { TABLE, person, width, scale, dress, onBody, onBodyWidth };
+  const api = { TABLE, person, width, scale, dress, onBody, onBodyWidth, onBodyArmhole };
   if (typeof module !== 'undefined') module.exports = api; else root.Body = api;
 })(globalThis);

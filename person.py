@@ -80,6 +80,45 @@ def torso(k, mask, arm, top, low):
     return float(np.median(out)) / arm if len(out) >= 5 else None
 
 
+def across(mask, p, d, reach):
+    """Ширина маски поперёк направления d через точку p: сплошной отрезок, в котором лежит p."""
+    n = np.array([-d[1], d[0]]) / max(1e-6, np.hypot(*d))
+    h, w = mask.shape
+    inside = lambda t: (0 <= (y := int(round(p[1] + t * n[1]))) < h) and (0 <= (x := int(round(p[0] + t * n[0]))) < w) and mask[y, x]
+    if not inside(0):
+        return None
+    a = b = 0
+    while a > -reach and inside(a - 1):
+        a -= 1
+    while b < reach and inside(b + 1):
+        b += 1
+    return b - a + 1 if -reach < a and b < reach else None
+
+
+def pieces(k, mask, arm):
+    """Горловина, верх рукава и манжета спереди, в долях руки. Чего не видно, того нет."""
+    out = {}
+    cx, sw = (k["lsh"][0] + k["rsh"][0]) / 2, abs(k["lsh"][0] - k["rsh"][0])
+    tops = {x: np.flatnonzero(mask[:, x])[0] for x in range(int(cx - 0.6 * sw), int(cx + 0.6 * sw) + 1) if 0 <= x < mask.shape[1] and mask[:, x].any()}
+    left, right = [x for x in tops if x < cx - 0.05 * sw], [x for x in tops if x > cx + 0.05 * sw]
+    if left and right:  # точки у шеи: самые высокие точки вещи слева и справа от середины
+        out["neck"] = (min(right, key=lambda x: (tops[x], x)) - min(left, key=lambda x: (tops[x], -x))) / arm
+    ups, cuffs = [], []
+    for s in "lr":
+        sh, el, wr = (np.array(k[s + n][:2]) for n in ("sh", "el", "wr"))
+        if min(k[s + "sh"][2], k[s + "el"][2]) >= SURE and (u := across(mask, sh + 0.6 * (el - sh), el - sh, arm)):
+            ups.append(u)
+        if min(k[s + "el"][2], k[s + "wr"][2]) >= SURE:
+            t = next((t for t in np.linspace(1.15, 0, 47) if mask[min(mask.shape[0] - 1, max(0, int(el[1] + t * (wr - el)[1]))), min(mask.shape[1] - 1, max(0, int(el[0] + t * (wr - el)[0])))]), None)
+            if t is not None and (c := across(mask, el + max(0, t - 0.12) * (wr - el), wr - el, arm)):
+                cuffs.append(c)
+    if ups:
+        out["upper"] = float(np.median(ups)) / arm
+    if cuffs:
+        out["cuff"] = float(np.median(cuffs)) / arm
+    return out
+
+
 def on_body(k, mask):
     """Длина вещи спереди в долях длины руки. None, если человека или рук не видно."""
     if min(k[n][2] for n in ("lsh", "rsh", "lhip", "rhip")) < SURE:
@@ -104,5 +143,5 @@ def on_body(k, mask):
     # чем полнее человек и чем выше подняты руки, тем больше длины уходит в объём тела и в подъём плеч
     hips = abs(k["lhip"][0] - k["rhip"][0]) / arm
     lift = float(np.mean([np.degrees(np.arctan2(abs(k[s + "el"][0] - k[s + "sh"][0]), k[s + "el"][1] - k[s + "sh"][1])) for s in "lr" if min(k[s + "sh"][2], k[s + "el"][2]) >= SURE]))
-    return dict(ratio=(hem - top) / arm, top=top, hem=hem, arm=arm, below_hip=(hem - hip) / arm, hips=hips, lift=lift, width=width,
+    return dict(ratio=(hem - top) / arm, top=top, hem=hem, arm=arm, below_hip=(hem - hip) / arm, hips=hips, lift=lift, width=width, **pieces(k, mask, arm),
                 points={n: [round(v[0], 1), round(v[1], 1), round(v[2], 2)] for n, v in k.items()})

@@ -37,3 +37,16 @@ def test_no_person_no_answer():
 
 def test_top_far_below_shoulders_is_not_a_collar():
     assert person.on_body(body(), sweater(top=300)) is None
+
+
+def test_neck_and_sleeves_across():
+    m = sweater()
+    m[190:215, 225:275] = False  # вырез горловины шириной 50
+    import cv2
+
+    for s, x in (("l", 1), ("r", -1)):  # рукава толщиной 40 вдоль линий рук
+        cv2.line(m.view(np.uint8), (250 + x * 70, 240), (250 + x * 100, 400), 1, 40)
+    o = person.on_body(body(), m)
+    arm = np.hypot(30, 100) + np.hypot(20, 100)
+    assert abs(o["neck"] * arm - 52) < 4  # между высшими точками у шеи: 224 и 275
+    assert 200 <= person.across(m, (250, 300), (0, 1), 500) <= 210  # поперёк вертикали: торс и прилегающие рукава
