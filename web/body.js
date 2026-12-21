@@ -37,6 +37,9 @@
   // Пройма прямого рукава на человеке: ширина рукава поперёк плеча (person.py, upper). На 33 фото манекенов с проймами 17–24 см
   // ошибка в середине 2%, худшая 11%. Горловину и манжету так взять не вышло: спереди они почти не зависят от настоящих
   const onBodyArmhole = (o, b) => (1.179 * o.upper + 0.169) * (b.wrist - b.cross / 2) * ARM[b.group];
+  // Горловина и манжета прямого рукава на человеке: спереди их не прочесть, берём из пропорций опубликованных схем DROPS (8952, 9560):
+  // манжета в разложенном виде 0,57 глубины проймы (разброс 0,56–0,61), горловина 1,25 (1,08–1,42, зависит от модели)
+  const dropParts = armhole => ({ cuff: 0.57 * armhole, neck: 1.25 * armhole });
   const onBody = (o, b) => (o.ratio + OVER + LIFT * ((o.lift ?? 45) - 45) / 45) * (b.wrist - b.cross / 2) * ARM[b.group];
   // ease: прибавка к обхвату груди, см; null — как у вещи на фото
   function dress(p, b, ease, { cut = 'drop', kind = 'long', hidden = false } = {}) {
@@ -51,6 +54,6 @@
     } else { m.sleeve = Math.max(m.sleeve, b.group === 'c' ? 6 : 9); m.cuff = Math.max(m.cuff, m.armhole * .8); }
     m.puff = Math.max(m.puff, m.cuff); return m;
   }
-  const api = { TABLE, person, width, scale, dress, onBody, onBodyWidth, onBodyArmhole };
+  const api = { TABLE, person, width, scale, dress, onBody, onBodyWidth, onBodyArmhole, dropParts };
   if (typeof module !== 'undefined') module.exports = api; else root.Body = api;
 })(globalThis);

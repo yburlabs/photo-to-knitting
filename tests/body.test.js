@@ -69,4 +69,15 @@ const part = fine.length / all; console.log('размеры людей: схем
   const err = DOLLS.map(([group, wrist, cross, upper, truth]) => { const e = Math.abs(onBodyArmhole({ upper }, { group, wrist, cross }) / truth - 1); assert.ok(e < 0.11, `${upper}: ${(e * 100).toFixed(1)}%`); return e; }).sort((a, b) => a - b);
   assert.ok(err[err.length >> 1] < 0.03, 'в середине ошибка проймы больше 3%');
 }
+// горловина и манжета прямого рукава из пропорций: сверка с теми же схемами DROPS, что в published.test.js (петли / плотность)
+{
+  const { dropParts } = require('../web/body.js');
+  const drops = [[1.6, [79, 83, 85, 94, 101, 109], [23, 25, 26, 29, 31, 35], [32, 34, 35, 36, 37, 38], [50, 52, 54, 56, 58, 60], [32, 32, 36, 36, 40, 40]],
+    [1.6, [69, 75, 81, 85, 91, 101], [14, 17, 19, 21, 23, 28], [30, 31, 32, 33, 34, 35], [48, 50, 52, 54, 56, 58], [35, 35, 38, 38, 41, 41]]];
+  for (const [s, S, p, A, L, C] of drops) S.forEach((_, i) => {
+    const got = dropParts(L[i] - A[i]), neck = (S[i] - 2 * p[i]) / s, cuff = C[i] / 2 / s;
+    assert.ok(Math.abs(got.cuff / cuff - 1) < 0.07, `манжета ${got.cuff} против ${cuff}`);
+    assert.ok(Math.abs(got.neck / neck - 1) < 0.16, `горловина ${got.neck} против ${neck}`);
+  });
+}
 console.log('по телу ok');

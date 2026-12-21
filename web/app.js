@@ -235,7 +235,10 @@ function fromPhoto() {
   if (!inHand()) {
     const m = Body.dress(S.fit.px, man(), free(), style());
     if (S.body && !S.flat) m.length = Body.onBody(S.body, man()); // раскладка длину врёт, низ на теле нет
-    if (S.body?.upper && !S.flat && S.cut === 'drop') { m.armhole = Body.onBodyArmhole(S.body, man()); m.upper = Math.min(m.upper, m.armhole); }
+    if (S.body?.upper && !S.flat && S.cut === 'drop') { // пройма по рукаву у плеча, горловина и манжета из пропорций: спереди их не видно
+      m.armhole = Body.onBodyArmhole(S.body, man()); m.upper = Math.min(m.upper, m.armhole);
+      Object.assign(m, Body.dropParts(m.armhole)); m.puff = Math.max(m.puff, m.cuff);
+    }
     m.rib = S.flat ? Math.max(.5, S.flat.rib / cmPx()) : Math.min(6, m.length * .08); m.band = 3;
     m.collar = Math.max(m.collar, 2.5); m.neck_back = Math.min(m.neck_back, 4); m.neck_depth = Math.max(m.neck_depth, m.neck_back, S.neckline === 'v' ? m.neck * .95 : 0);
     for (const k in m) m[k] = Math.round(m[k] * 2) / 2; return m;
@@ -372,7 +375,8 @@ function wool() {
   n[0] += K.pick * K.collar * K.q + (K.open ? 2 * K.edge * K.m.band * K.q : 0);
   const all = n.reduce((a, b) => a + b, 0), kg = v => `${Math.max(5, Math.ceil(v * g / 5) * 5)} г`;
   const tight = Z?.cramped ? '<p class="err">Рисунок не помещается на этот размер. Возьмите пряжу тоньше или размер больше.</p>' : '';
-  const note = tight + (S.motif !== 'none' && tex && !Z ? '<p>На фото один цвет: рисунка не видно.</p>' : S.motif === 'picture' ? '<p>Спинку по этому фото не видно, она одного цвета.</p>' : '');
+  const note = tight + (S.motif !== 'none' && tex && !Z ? '<p>На фото один цвет: рисунка не видно.</p>' : S.motif === 'picture' ? '<p>Спинку по этому фото не видно, она одного цвета.</p>' : '') +
+    (S.motif !== 'none' && S.body && !S.flat ? '<p><b>Рисунок снят с вещи на человеке</b>: складки, тени и изгиб тела его портят. На манекене в розовом свитере буквы рассыпались, белый блик пропал. Для точного рисунка нужно фото крупным планом или разложенной вещи.</p>' : '');
   $('wool').innerHTML = (S.gram ? `<p><b>Пряжа: ${kg(all)}</b> с запасом 10%.</p>` : '') + (Z ? `<ul class="wool">${n.map((v, i) => `<li>${chip(i)} ${S.gram ? kg(v) : v < all / 100 ? `${v} ${hook() ? pl(v, 'столбик', 'столбика', 'столбиков') : pl(v, 'петля', 'петли', 'петель')}` : Math.round(v / all * 100) + '%'}</li>`).join('')}</ul>` : '') + note;
 }
 
