@@ -80,4 +80,13 @@ const part = fine.length / all; console.log('размеры людей: схем
     assert.ok(Math.abs(got.neck / neck - 1) < 0.16, `горловина ${got.neck} против ${neck}`);
   });
 }
+// настоящие фото: DROPS 200-13 (garnstudio.com, id 8952), вещь S длиной 50 см, глубина проймы 18. Взяты только числа с фото
+{
+  const { onBody, straight, person } = require('../web/body.js');
+  const S = person('w-S'), lean = onBody({ ratio: 0.927, lift: 27.9 }, S), smile = onBody({ ratio: 1.066, lift: 34.8 }, S);
+  assert.ok(Math.abs(lean / 50 - 1) < 0.03, `рука на стене: ${lean}`);
+  assert.ok(Math.abs(smile / 50 - 1) < 0.15, `второе фото: ${smile}`); // рука перед телом согнута, человек вполоборота: страница об этом предупреждает
+  assert.ok(!straight({ upper: 0.58 }) && !straight({ upper: 0.79 }), 'рукав-фонарик не прямой');
+  assert.ok(straight({ upper: 0.314 }), 'самый широкий прямой рукав манекенов');
+}
 console.log('по телу ok');

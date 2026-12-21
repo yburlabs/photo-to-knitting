@@ -9,6 +9,7 @@ import os
 import threading
 
 import numpy as np
+from scipy import ndimage
 
 os.environ.setdefault("HF_HUB_DISABLE_XET", "1")  # обычная загрузка файлов с Hugging Face, без отдельного сервиса Xet
 
@@ -119,6 +120,23 @@ def pieces(k, mask, arm):
     return out
 
 
+def low(col, gap):
+    """Низ вещи в столбце: конец первого сплошного куска сверху. Рукав, опущенный перед телом ниже края, за низ не считаем."""
+    ys = np.flatnonzero(col)
+    cut = np.flatnonzero(np.diff(ys) > gap)
+    return ys[cut[0]] if len(cut) else ys[-1]
+
+
+def reach(k):
+    """Рука, видная целиком: (сторона, длина плечо-локоть-запястье, длина другой руки) или None, если целиком видна не каждая."""
+    full = {s: sum(np.hypot(*np.subtract(k[s + a][:2], k[s + b][:2])) for a, b in (("sh", "el"), ("el", "wr")))
+            for s in "lr" if min(k[s + n][2] for n in ("sh", "el", "wr")) >= SURE}
+    if len(full) < 2:
+        return None
+    s = max(full, key=full.get)
+    return s, float(full[s]), float(full["l" if s == "r" else "r"])
+
+
 def on_body(k, mask):
     """Длина вещи спереди в долях длины руки. None, если человека или рук не видно."""
     if min(k[n][2] for n in ("lsh", "rsh", "lhip", "rhip")) < SURE:
@@ -127,14 +145,20 @@ def on_body(k, mask):
     parts = [np.hypot(*np.subtract(k[s + a][:2], k[s + b][:2])) for s in "lr" for a, b in (("sh", "el"), ("el", "wr")) if min(k[s + a][2], k[s + b][2]) >= SURE]
     if len(parts) < 2:
         return None
-    arm = 2 * float(np.median(parts))
+    arm, side = 2 * float(np.median(parts)), reach(k)
+    if side and side[1] > 1.3 * side[2]:  # одна рука согнута к камере или к стене: на фото она короче, а длиннее настоящей не бывает. Берём прямую
+        arm = side[1]
     cx = (k["lsh"][0] + k["rsh"][0]) / 2
     sw = abs(k["lsh"][0] - k["rsh"][0])
     cols = lambda a, b: [x for x in range(int(cx - b * sw), int(cx + b * sw) + 1) if (a == 0 or abs(x - cx) >= a * sw) and 0 <= x < mask.shape[1] and mask[:, x].any()]
     mid, neck = cols(0, 0.25), cols(0.3, 0.45)
     if len(mid) < 3 or len(neck) < 3:
         return None
-    hem = float(np.median([np.flatnonzero(mask[:, x])[-1] for x in mid]))
+    whole = ndimage.binary_fill_holes(mask)  # дыры от рисунка внутри вещи не разрыв; разрыв — это фон между низом и рукавом
+    ends = {x: low(whole[:, x], 0.06 * arm) for x in mid}
+    hands = [k[s + "wr"][:2] for s in "lr" if k[s + "wr"][2] >= SURE]  # кисть перед телом: столбец кончается рукавом у кисти, а не низом вещи
+    free = [y for x, y in ends.items() if all(np.hypot(x - h[0], y - h[1]) > 0.15 * arm for h in hands)]
+    hem = float(np.median(free or list(ends.values())))
     top = float(np.median([np.flatnonzero(mask[:, x])[0] for x in neck]))
     hip = (k["lhip"][1] + k["rhip"][1]) / 2
     if hem <= top or top > (k["lsh"][1] + k["rsh"][1]) / 2 + 0.3 * sw:  # верх вещи далеко ниже плеч: это не ворот
@@ -143,5 +167,7 @@ def on_body(k, mask):
     # чем полнее человек и чем выше подняты руки, тем больше длины уходит в объём тела и в подъём плеч
     hips = abs(k["lhip"][0] - k["rhip"][0]) / arm
     lift = float(np.mean([np.degrees(np.arctan2(abs(k[s + "el"][0] - k[s + "sh"][0]), k[s + "el"][1] - k[s + "sh"][1])) for s in "lr" if min(k[s + "sh"][2], k[s + "el"][2]) >= SURE]))
-    return dict(ratio=(hem - top) / arm, top=top, hem=hem, arm=arm, below_hip=(hem - hip) / arm, hips=hips, lift=lift, width=width, **pieces(k, mask, arm),
+    # поза не как на манекенах: одна рука согнута или человек повернут (плечи на манекенах 0,59-0,72 руки). Длина тогда гуляет сильнее
+    pose = [n for n, bad in (("bent", bool(side and side[1] > 1.3 * side[2])), ("turned", sw / arm < 0.55)) if bad]
+    return dict(ratio=(hem - top) / arm, pose=pose, top=top, hem=hem, arm=arm, below_hip=(hem - hip) / arm, hips=hips, lift=lift, width=width, **pieces(k, mask, arm),
                 points={n: [round(v[0], 1), round(v[1], 1), round(v[2], 2)] for n, v in k.items()})

@@ -50,3 +50,20 @@ def test_neck_and_sleeves_across():
     arm = np.hypot(30, 100) + np.hypot(20, 100)
     assert abs(o["neck"] * arm - 52) < 4  # между высшими точками у шеи: 224 и 275
     assert 200 <= person.across(m, (250, 300), (0, 1), 500) <= 210  # поперёк вертикали: торс и прилегающие рукава
+
+
+def test_bent_arm_and_sleeve_in_front():
+    # левая рука согнута к камере (на фото вдвое короче), правая опущена перед телом и рукав висит ниже края, за полоской фона
+    k = body(lel=(320, 250, 0.9), lwr=(310, 300, 0.9), rel=(235, 300, 0.9), rwr=(250, 400, 0.9))
+    m = sweater()
+    m[400:420, 150:350] = False
+    m[420:460, 230:280] = True  # манжета под низом
+    m[300:330, 260:270] = False  # дыра от рисунка внутри вещи — не низ
+    o = person.on_body(k, m)
+    arm = np.hypot(35, 100) + np.hypot(15, 100)  # прямая рука, а не медиана с согнутой
+    assert abs(o["arm"] - arm) < 0.5 and o["hem"] == 399 and "bent" in o["pose"]
+
+
+def test_straight_pose_is_plain():
+    assert person.on_body(body(lsh=(320, 200, 0.9), rsh=(180, 200, 0.9)), sweater())["pose"] == []
+    assert person.on_body(body(), sweater())["pose"] == ["turned"]  # плечи 0,49 руки: повернут
