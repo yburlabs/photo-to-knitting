@@ -153,6 +153,42 @@ def shut(rgb, mask, hem):
     return bool(np.mean(step[out] > 40) > 0.5)
 
 
+def cuff_at(k, mask):
+    """Где кончается рукав, в долях руки от плеча (1 — у запястья). Идём по линии руки плечо-локоть-запястье и дальше,
+    пока под ней вещь; кожа или фон дольше 0,06 руки — конец рукава. Берём руку, где рукав длиннее: согнутая прячет конец."""
+    best = None
+    for s in "lr":
+        if min(k[s + n][2] for n in ("sh", "el", "wr")) < SURE:
+            continue
+        p = [np.array(k[s + n][:2], float) for n in ("sh", "el", "wr")]
+        lens = [np.linalg.norm(p[1] - p[0]), np.linalg.norm(p[2] - p[1])]
+        full = sum(lens)
+        if full < 1:
+            continue
+        p.append(p[2] + (p[2] - p[1]) / max(lens[1], 1) * 0.3 * full)
+        h, w = mask.shape
+        at, on = [], []
+        done = 0.0
+        for a, b in zip(p, p[1:]):
+            n = max(int(np.linalg.norm(b - a)), 1)
+            for i in range(n):
+                x, y = (a + (b - a) * i / n).astype(int)
+                on.append(0 <= x < w and 0 <= y < h and mask[max(0, y - 2):y + 3, max(0, x - 2):x + 3].mean() > 0.5)
+                at.append(done + np.linalg.norm(b - a) * i / n)
+            done += np.linalg.norm(b - a)
+        end = at[-1]
+        for i in range(len(on)):
+            if not on[i]:
+                j = i
+                while j < len(on) and not on[j]:
+                    j += 1
+                if j >= len(on) or at[min(j, len(at) - 1)] - at[i] >= 0.06 * full:
+                    end = at[i]
+                    break
+        best = max(best or 0, end / full)
+    return best
+
+
 def on_body(k, mask, rgb=None):
     """Длина вещи спереди в долях длины руки. None, если человека или рук не видно."""
     if min(k[n][2] for n in ("lsh", "rsh", "lhip", "rhip")) < SURE:
@@ -190,5 +226,5 @@ def on_body(k, mask, rgb=None):
     # поза не как на манекенах: одна рука согнута или человек повернут (плечи на манекенах 0,59-0,72 руки). Длина тогда гуляет сильнее
     pose = [n for n, bad in (("bent", bool(side and side[1] > 1.3 * side[2]) or folded), ("turned", sw / arm < 0.55),
                              ("raised", lift > 95), ("cut", shut(rgb, mask, hem))) if bad]  # raised: локти выше плеч, такого на манекенах не было
-    return dict(ratio=(hem - top) / arm, pose=pose, top=top, hem=hem, arm=arm, below_hip=(hem - hip) / arm, hips=hips, lift=lift, width=width, **pieces(k, mask, arm),
+    return dict(ratio=(hem - top) / arm, pose=pose, reach=cuff_at(k, mask), top=top, hem=hem, arm=arm, below_hip=(hem - hip) / arm, hips=hips, lift=lift, width=width, **pieces(k, mask, arm),
                 points={n: [round(v[0], 1), round(v[1], 1), round(v[2], 2)] for n, v in k.items()})

@@ -111,4 +111,13 @@ const part = fine.length / all; console.log('размеры людей: схем
   assert.ok(Math.abs(neckOf(person('w-M'), 'wide') / 28 - 1) < 0.05, 'розовый свитер');
   assert.equal(neckOf(person('w-M')), neckOf(person('w-M'), 'regular'));
 }
+// где кончается рукав: доля руки с фото переносится на руку того, для кого вяжем; от 0,8 — длинный, до запястья
+{
+  const { sleeveOn, person } = require('../web/body.js');
+  const M = person('w-M'), sh = 40;
+  assert.equal(sleeveOn(1.05, M, sh), M.wrist - sh / 2);
+  assert.equal(sleeveOn(0.85, M, sh), M.wrist - sh / 2);
+  const short = sleeveOn(0.5, M, sh) + sh / 2, arm = M.wrist - M.cross / 2;
+  assert.ok(Math.abs(short - (M.cross / 2 + arm / 2)) < 0.01 && short < M.wrist - 15, `короткий рукав до локтя: ${short}`);
+}
 console.log('по телу ok');

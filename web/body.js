@@ -54,6 +54,10 @@
   // 8952 и 10086 обычная 0,48–0,55, 9560 широкая 0,60–0,68; розовый свитер-лодочка 28 см на M (спина 40) = 0,7
   const NECK = { narrow: 0.46, regular: 0.53, wide: 0.68 };
   const neckOf = (b, collar) => (NECK[collar] ?? NECK.regular) * b.cross;
+  // Короткий рукав на человеке: конец рукава в долях руки (person.py cuff_at). На манекенах и длинных рукавах DROPS 0,96–1,18,
+  // на коротких 0,5–0,67, на 3/4 около 0,83. Ниже 0,8 рукав кончается там же на руке того, для кого вяжем; иначе у запястья
+  const SHORT = 0.8;
+  const sleeveOn = (reach, b, shoulders) => reach < SHORT ? Math.max(6, b.cross / 2 + reach * (b.wrist - b.cross / 2) - shoulders / 2) : Math.max(8, b.wrist - shoulders / 2);
   const dropParts = armhole => ({ cuff: 0.57 * armhole, neck: 1.25 * armhole });
   const onBody = (o, b) => (o.ratio + OVER + LIFT * ((o.lift ?? 45) - 45) / 45) * (b.wrist - b.cross / 2) * ARM[b.group];
   // ease: прибавка к обхвату груди, см; null — как у вещи на фото
@@ -69,6 +73,6 @@
     } else { m.sleeve = Math.max(m.sleeve, b.group === 'c' ? 6 : 9); m.cuff = Math.max(m.cuff, m.armhole * .8); }
     m.puff = Math.max(m.puff, m.cuff); return m;
   }
-  const api = { TABLE, person, width, scale, dress, onBody, onBodyWidth, onBodyArmhole, dropParts, straight, blind, many, neckOf };
+  const api = { TABLE, person, width, scale, dress, onBody, onBodyWidth, onBodyArmhole, dropParts, straight, blind, many, neckOf, sleeveOn, SHORT };
   if (typeof module !== 'undefined') module.exports = api; else root.Body = api;
 })(globalThis);

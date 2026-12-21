@@ -84,3 +84,12 @@ def test_both_arms_folded_take_the_trunk():
              lhip=(290, 420, 0.9), rhip=(210, 420, 0.9))
     o = person.on_body(k, sweater())
     assert abs(o["arm"] - 220 / 1.03) < 0.5 and "bent" in o["pose"]
+
+
+def test_where_the_sleeve_ends():
+    k = body(lsh=(320, 200, 0.9), rsh=(180, 200, 0.9))
+    m = sweater()
+    assert person.cuff_at(k, m) > 0.95  # рукав до запястья и дальше
+    m2 = m.copy()
+    m2[290:, :] = m2[290:, :] & (np.abs(np.arange(m.shape[1]) - 250) < 60)  # ниже локтя рукавов нет, только тело
+    assert 0.3 < person.cuff_at(k, m2) < 0.6

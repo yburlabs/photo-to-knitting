@@ -126,6 +126,7 @@ function heard() {
   else if (pose.includes('raised')) t.push('Руки подняты выше плеч: вещь задирается, длину по телу не взять, она по контуру. Проверьте её в «Размерах готовой вещи».');
   else if (pose.length) t.push(`Поза непростая (${pose.map(p => ({ bent: 'руки согнуты', turned: 'человек вполоборота' })[p]).join(', ')}): длина может ошибиться на 15%. Сверьте с фото.`);
   if (S.body && !S.flat) t.push(`Ширину горловины по фото на человеке не прочесть: ${a.collar ? `горловина ${{ narrow: 'узкая', regular: 'обычная', wide: 'широкая' }[a.collar]}, ` : 'считаем обычной, '}берём от ширины спины. Проверьте её.`);
+  if (S.body?.reach && !S.flat && S.body.reach < Body.SHORT) t.push(`Рукав короткий: кончается на ${Math.round(S.body.reach * 100)}% руки от плеча, так же и на вашей руке.`);
   const guess = !a.sleeve && !S.picked && S.cut !== 'none'; // фасон сама программа не различает: на 288 фото DROPS бесплатные способы угадывали 33–59%
   if (guess) t.push('Помощники не определили рукав, сейчас стоит «Прямой». Посмотрите на плечо на фото и выберите «Рукав» сами: реглан — косой шов от горловины к подмышке, кокетка — круглая, часто с узором вокруг горловины, втачной — шов по краю плеча, прямой — шов ниже плеча, на руке.');
   $('cut').classList.toggle('ask', guess);
@@ -262,6 +263,7 @@ function fromPhoto() {
       m.armhole = Body.straight(S.body) ? Body.onBodyArmhole(S.body, man()) : man().armhole + 1 + free() * .1; m.upper = Math.min(m.upper, m.armhole);
       m.cuff = Body.dropParts(m.armhole).cuff; m.puff = Math.max(m.puff, m.cuff);
     }
+    if (S.body?.reach && !S.flat && S.cut !== 'none') { m.sleeve = Body.sleeveOn(S.body.reach, man(), m.shoulders); if (S.body.reach < Body.SHORT) { m.cuff = Math.max(m.cuff, m.upper * (1 - .3 * S.body.reach)); m.puff = Math.max(m.puff, m.cuff); } } // где кончается рукав на руке; короткий кончается на толстой части руки
     if (S.body && !S.flat) m.neck = Body.neckOf(man(), S.seen?.collar); // спереди горловину не прочесть: по спине человека и виду горловины
     m.rib = S.flat ? Math.max(.5, S.flat.rib / cmPx()) : Math.min(6, m.length * .08); m.band = 3;
     m.collar = Math.max(m.collar, 2.5); m.neck_back = Math.min(m.neck_back, 4); m.neck_depth = Math.max(m.neck_depth, m.neck_back, S.neckline === 'v' ? m.neck * .95 : 0);
