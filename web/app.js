@@ -6,7 +6,7 @@ const list = () => [...Object.keys(FRONTS).filter(k => K.parts[k]).map(k => [k, 
 const cm = v => String(Math.round(v * 2) / 2).replace('.', ',');
 // мерка нужна только некоторым кроям
 const used = k => S.cut === 'none' && ['sleeve', 'cuff', 'puff', 'upper'].includes(k) ? false : k === 'upper' ? S.cut !== 'drop' : k === 'band' ? S.front === 'open' : k === 'collar' ? !(S.front === 'open' && S.neckline === 'v') : true;
-const fresh = () => ({ img: null, taps: [], box: null, cm: 0, focal: 0, contour: null, fit: null, what: 'length', real: '', gs: 20, gr: 28, how: 'knit', ...SHAPES, own: {}, mine: false, fits: '', swatch: '', flat: null, fixes: {}, p: 'front', done: {}, body: null });
+const fresh = () => ({ img: null, taps: [], box: null, cm: 0, focal: 0, contour: null, fit: null, what: 'length', real: '', gs: 20, gr: 28, how: 'knit', ...SHAPES, own: {}, mine: false, fits: '', swatch: '', flat: null, fixes: {}, p: 'front', done: {}, body: null, more: [] });
 let S = fresh(), K = null, Z = null, tex = null, pid = null, sign = 1, busy = false, zoom = 0, turnNo = 0;
 try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.img) S = { ...S, ...o }; } catch { }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } }
@@ -51,7 +51,7 @@ async function work(text, fn) {
   if (busy) return; busy = true; $('stage').classList.add('busy'); say(text); lock();
   try { await fn(); } catch (e) { say(e.message, true); } finally { busy = false; $('stage').classList.remove('busy'); lock(); overlay(); save(); }
 }
-const lock = () => { for (const i of ['undo', 'turn', 'other']) $(i).disabled = busy || (i === 'undo' && !S.taps.length && !S.box);
+const lock = () => { for (const i of ['undo', 'turn', 'other', 'also']) $(i).disabled = busy || (i === 'undo' && !S.taps.length && !S.box); $('also').hidden = !S.body || !!S.flat;
   for (const i of ['more', 'less', 'redo']) $(i).hidden = !S.contour; $('stage').classList.toggle('free', !S.contour); };
 async function take(src, quarter) {
   let im; try { im = await toJpeg(src, quarter); } catch { $('work').hidden ? alertDrop() : say('Не могу прочитать фото. Сохраните его как JPEG или PNG', true); return; }
@@ -120,8 +120,9 @@ function heard() {
   if (list.length) t.push(`По фото похоже на: ${list.join(', ')}. Проверьте выбор ниже.`);
   if (a.texture === 'cables' || a.texture === 'lace') t.push(`На вещи ${a.texture === 'lace' ? 'ажурный узор' : 'косы'}, программа их не передаёт: схема будет гладью.`);
   if (S.body) t.push(`Вещь на человеке: длину берём по тому, где низ кончается на теле, и переносим на ваш размер.`);
-  const pose = S.body?.pose || [];
-  if (pose.includes('cut')) t.push('Низ вещи закрыт рамкой или обрезан краем фото: длину по телу не взять, она по контуру. Проверьте её в «Размерах готовой вещи».');
+  const pose = S.body?.pose || [], all = S.body && man() ? both() : null;
+  if (all) t.push(all.length ? `Фото этой вещи: ${S.more.length + 1}. Длина по ним ${cm(all.length.v)} см${all.length.n > 1 ? `, по отдельности от ${cm(all.length.lo)} до ${cm(all.length.hi)}` : ''}${all.length.off ? `; ${all.length.off} ${pl(all.length.off, 'фото выпадает', 'фото выпадают', 'фото выпадают')}, их не берём` : ''}. На фото, где низ закрыт или руки подняты, длину не мерим.` : `Фото этой вещи: ${S.more.length + 1}, но ни на одном низ не виден целиком: длина по контуру, проверьте её.`);
+  else if (pose.includes('cut')) t.push('Низ вещи закрыт рамкой или обрезан краем фото: длину по телу не взять, она по контуру. Проверьте её в «Размерах готовой вещи».');
   else if (pose.includes('raised')) t.push('Руки подняты выше плеч: вещь задирается, длину по телу не взять, она по контуру. Проверьте её в «Размерах готовой вещи».');
   else if (pose.length) t.push(`Поза непростая (${pose.map(p => ({ bent: 'руки согнуты', turned: 'человек вполоборота' })[p]).join(', ')}): длина может ошибиться на 15%. Сверьте с фото.`);
   if (S.body?.upper && S.cut === 'drop' && !Body.straight(S.body)) t.push('Рукав у плеча шире обычного прямого, похоже на фонарик: пройму берём по размеру человека.');
@@ -215,6 +216,18 @@ $('undo').onclick = () => { if (!S.taps.pop()) S.box = null; cut(); };
 $('redo').onclick = () => { S.contour = S.fit = tex = S.box = null; S.taps = []; refresh(); lock(); say(ASK); };
 $('turn').onclick = async () => { if (!busy) take(await (await fetch(S.img.url)).blob(), 1); };
 $('other').onclick = () => $('file').click();
+$('also').onclick = () => $('alsofile').click();
+$('alsofile').onchange = async e => { // ещё снимки той же вещи: меряем каждый по телу, основное фото не трогаем
+  const fs = [...e.target.files]; e.target.value = ''; if (!fs.length || busy) return;
+  await work('Меряю ещё фото…', async () => {
+    for (const f of fs) {
+      const im = await toJpeg(f), d = new FormData(); d.append('file', await (await fetch(im.url)).blob(), 'photo.jpg');
+      const id = (await api('photo', { method: 'POST', body: d })).id; await api('cut', post({ id, taps: [], box: null }));
+      const b = await api('body/' + id + '?auto=1', { method: 'POST' }).catch(() => ({}));
+      if (b.ratio) S.more.push({ ratio: b.ratio, lift: b.lift, width: b.width, pose: b.pose });
+    }
+  }); refresh();
+};
 $('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f && !busy) take(f); };
 for (const t of ['dragover', 'dragleave', 'drop']) addEventListener(t, e => { e.preventDefault(); $('drop').classList.toggle('on', t === 'dragover'); if (t === 'drop' && e.dataTransfer.files[0] && !busy) take(e.dataTransfer.files[0]); });
 
@@ -234,12 +247,13 @@ async function overlay() {
 
 // ---------- мерки и расчёт ----------
 // Размер даёт человек, для которого вяжем. Если вещь в руках и её измерили, размер берётся с неё
-const sized = () => num(S.real) && +S.real >= 10 && +S.real <= 150, inHand = () => !!S.cm || sized(), man = () => Body.person(S.who, { chest: S.bust, wrist: S.wrist }), style = () => ({ cut: S.cut, kind: S.fit.kind, hidden: !!S.flat }), free = () => S.ease !== 'photo' ? +S.ease : S.body?.width && !S.flat ? Math.round(Math.max(0, Math.min(34, 2 * Body.onBodyWidth(S.body, man()) - man().chest))) : Body.scale(S.fit.px, man(), style()).ease; // на человеке свобода по ширине торса
+const sized = () => num(S.real) && +S.real >= 10 && +S.real <= 150, inHand = () => !!S.cm || sized(), man = () => Body.person(S.who, { chest: S.bust, wrist: S.wrist }), style = () => ({ cut: S.cut, kind: S.fit.kind, hidden: !!S.flat }), both = () => S.more?.length ? Body.many([S.body, ...S.more], man()) : null, free = () => S.ease !== 'photo' ? +S.ease : S.body?.width && !S.flat ? Math.round(Math.max(0, Math.min(34, 2 * (both()?.width?.v ?? Body.onBodyWidth(S.body, man())) - man().chest))) : Body.scale(S.fit.px, man(), style()).ease; // на человеке свобода по ширине торса
 const cmPx = () => S.cm || (sized() ? S.fit.px[S.what] / +S.real : S.fit.px.chest / Body.width(man(), free())); // пикселей в сантиметре
 function fromPhoto() {
   if (!inHand()) {
     const m = Body.dress(S.fit.px, man(), free(), style());
-    if (S.body && !S.flat && !Body.blind(S.body)) m.length = Body.onBody(S.body, man()); // раскладка длину врёт, низ на теле нет; закрытый низ не мерим
+    const all = both()?.length; // по нескольким фото — середина
+    if (S.body && !S.flat && (all || !Body.blind(S.body))) m.length = all ? all.v : Body.onBody(S.body, man()); // раскладка длину врёт, низ на теле нет; закрытый низ не мерим
     if (S.body?.upper && !S.flat && S.cut === 'drop') { // пройма по рукаву у плеча, горловина и манжета из пропорций: спереди их не видно
       m.armhole = Body.straight(S.body) ? Body.onBodyArmhole(S.body, man()) : man().armhole + 1 + free() * .1; m.upper = Math.min(m.upper, m.armhole);
       Object.assign(m, Body.dropParts(m.armhole)); m.puff = Math.max(m.puff, m.cuff);

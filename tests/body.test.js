@@ -92,4 +92,14 @@ const part = fine.length / all; console.log('размеры людей: схем
   assert.ok(!straight({ upper: 0.58 }) && !straight({ upper: 0.79 }), 'рукав-фонарик не прямой');
   assert.ok(straight({ upper: 0.314 }), 'самый широкий прямой рукав манекенов');
 }
+// несколько фото одной вещи: середина длин, выпадающие из трёх и больше откидываем, закрытый низ не мерим. Признаки с тех же фото DROPS
+{
+  const { many, onBody, person } = require('../web/body.js');
+  const S = person('w-S'), SETS = [['8952', [[0.927, 27.9], [1.066, 34.8]], 50, 0.07], ['12756', [[1.137, 16.3], [1.16, 13.5], [1.081, 60.2], [1.086, 9.9]], 55, 0.07],
+    ['12560', [[0.889, 12.2], [0.849, 7.7], [0.927, 10.7]], 44, 0.08], ['11105', [[0.93, 8.6], [0.925, 14.3]], 52, 0.08]];
+  for (const [name, os, truth, tol] of SETS) { const r = many(os.map(([ratio, lift]) => ({ ratio, lift, pose: [] })), S).length; assert.ok(Math.abs(r.v / truth - 1) < tol, `${name}: ${r.v}`); }
+  const r = many([{ ratio: 1, lift: 45 }, { ratio: 1.02, lift: 45 }, { ratio: 1.4, lift: 45 }, { ratio: 2, lift: 45, pose: ['cut'] }], S).length;
+  assert.ok(r.n === 3 && r.off === 1 && Math.abs(r.v - onBody({ ratio: 1.01, lift: 45 }, S)) < 0.01, 'выпадающее откинуто, закрытый низ не мерили');
+  assert.equal(many([{ ratio: 1, pose: ['raised'] }], S).length, null);
+}
 console.log('по телу ok');

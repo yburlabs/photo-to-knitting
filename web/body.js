@@ -43,6 +43,12 @@
   const straight = o => o.upper <= 0.4;
   // Низ закрыт рамкой или краем кадра, или руки подняты выше плеч (на манекенах так не снимали): длину по телу не берём
   const blind = o => !!o.pose && (o.pose.includes('cut') || o.pose.includes('raised'));
+  // Несколько фото одной вещи: длина и ширина по каждому, середина. Из трёх и больше откидываем тех, кто дальше 8% от середины
+  function many(os, b) {
+    const mid = a => { const s = [...a].sort((x, y) => x - y), n = s.length; return n % 2 ? s[n >> 1] : (s[n / 2 - 1] + s[n / 2]) / 2; };
+    const pick = a => { if (!a.length) return null; const m = mid(a), keep = a.length > 2 ? a.filter(v => Math.abs(v / m - 1) <= 0.08) : a; return { v: mid(keep), n: a.length, off: a.length - keep.length, lo: Math.min(...a), hi: Math.max(...a) }; };
+    return { length: pick(os.filter(o => o?.ratio && !blind(o)).map(o => onBody(o, b))), width: pick(os.filter(o => o?.width).map(o => onBodyWidth(o, b))) };
+  }
   const dropParts = armhole => ({ cuff: 0.57 * armhole, neck: 1.25 * armhole });
   const onBody = (o, b) => (o.ratio + OVER + LIFT * ((o.lift ?? 45) - 45) / 45) * (b.wrist - b.cross / 2) * ARM[b.group];
   // ease: прибавка к обхвату груди, см; null — как у вещи на фото
@@ -58,6 +64,6 @@
     } else { m.sleeve = Math.max(m.sleeve, b.group === 'c' ? 6 : 9); m.cuff = Math.max(m.cuff, m.armhole * .8); }
     m.puff = Math.max(m.puff, m.cuff); return m;
   }
-  const api = { TABLE, person, width, scale, dress, onBody, onBodyWidth, onBodyArmhole, dropParts, straight, blind };
+  const api = { TABLE, person, width, scale, dress, onBody, onBodyWidth, onBodyArmhole, dropParts, straight, blind, many };
   if (typeof module !== 'undefined') module.exports = api; else root.Body = api;
 })(globalThis);

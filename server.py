@@ -237,7 +237,7 @@ def keep(img, cropped=()):
     with _turn:  # SAM на миг занимает почти 6 ГБ, два фото сразу могут не поместиться
         code = models().sam.prepare_image(img)
     photos[key] = dict(rgb=np.array(img), sam=code, mask=None, cropped=cropped)
-    while len(photos) > 3:
+    while len(photos) > 8:
         photos.popitem(last=False)
     return key
 
@@ -401,7 +401,7 @@ def ask_help(c: Help):
             if best and spread <= 0.12:
                 key = uuid.uuid4().hex
                 photos[key] = best["p"]
-                while len(photos) > 3:
+                while len(photos) > 8:
                     photos.popitem(last=False)
                 g = best["p"]["rgb"]
                 out.update(id=key, url=jpeg(Image.fromarray(g)), w=g.shape[1], h=g.shape[0], contour=edge_of(best["p"]["mask"]), box=best["box"], fit=dict(best["fit"], cropped=[]))
@@ -437,7 +437,7 @@ def by_stitches(c: Knit):
     P, depth, rib = stitches.guess(r)
     key = uuid.uuid4().hex
     photos[key] = dict(rgb=r["rgb"], sam=None, mask=r["mask"], cropped=touches(m))
-    while len(photos) > 3:
+    while len(photos) > 8:
         photos.popitem(last=False)
     return dict(id=key, url=jpeg(Image.fromarray(r["rgb"])), w=r["rgb"].shape[1], h=r["rgb"].shape[0], stitch=r["stitch"], row=r["row"],
                 rows=r["rows"], P=P, depth=depth, rib=rib)
