@@ -2,7 +2,7 @@
 # requires-python = ">=3.11,<3.14"
 # dependencies = [
 #   "fastapi==0.168.3", "uvicorn==0.54.0", "python-multipart==0.0.32",
-#   "rembg[cpu]==2.0.94", "garmentiq==0.0.4.11", "cma==4.6.0", "pooch", "scipy", "tqdm",
+#   "rembg[cpu]==2.0.94", "garmentiq==0.0.4.11", "cma==4.6.0", "pooch", "scipy", "tqdm", "transformers",
 # ]
 # ///
 """Фото вещи → контур → мерки. Расчёт петель живёт в web/pattern.js и работает в браузере."""
@@ -22,6 +22,7 @@ from PIL import Image, ImageOps
 from pydantic import BaseModel
 
 import boost
+import person
 import sheet
 import stitches
 from fit import fit, measures
@@ -440,6 +441,19 @@ def by_stitches(c: Knit):
         photos.popitem(last=False)
     return dict(id=key, url=jpeg(Image.fromarray(r["rgb"])), w=r["rgb"].shape[1], h=r["rgb"].shape[0], stitch=r["stitch"], row=r["row"],
                 rows=r["rows"], P=P, depth=depth, rib=rib)
+
+
+@app.post("/api/body/{key}")
+def body(key: str):
+    """Вещь на человеке: длина спереди в долях руки (person.py). Человека не видно: пустой ответ."""
+    p = find(key)
+    if p.get("mask") is None:
+        return {}
+    try:
+        k = person.points(p["rgb"])
+    except Exception:  # модель не скачалась или упала: длину возьмём как раньше
+        return {}
+    return person.on_body(k, p["mask"]) or {}
 
 
 class Pose(BaseModel):

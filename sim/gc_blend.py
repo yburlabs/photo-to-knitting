@@ -44,7 +44,7 @@ u = me.uv_layers.new(name="uv")
 for poly in me.polygons:
     for li in poly.loop_indices:
         u.data[li].uv = uv[me.loops[li].vertex_index]
-Pb, Fb = read("GarmentCode/assets/bodies/f_smpl_average_A40.obj")
+Pb, Fb = read("GarmentCode/assets/bodies/" + os.environ.get("BODY", "f_smpl_average_A40") + ".obj")
 mb = bpy.data.meshes.new("body")
 mb.from_pydata(to(Pb * 100).tolist(), [], Fb)
 mb.update()

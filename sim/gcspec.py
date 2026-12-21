@@ -17,7 +17,11 @@ ndb = d["parts"]["back"]["extra"]["nd"] / q
 L = len(sl) / q
 Ht = (sl[-1][0][1] - sl[-1][0][0]) / s / 2
 Hc = (sl[0][0][1] - sl[0][0][0]) / s / 2
-y0 = 141 - Top
+# для калибровки: длиннее или короче корпус (пояс над проймой не меняется) и шире или уже
+dL = (float(os.environ.get("LEN", 1)) - 1) * Top
+U, ST, Top = U + dL, ST + dL, Top + dL
+Wh *= float(os.environ.get("WID", 1))
+y0 = float(os.environ.get("NECK", 141)) - Top
 ang = 40
 ca, sa = math.cos(math.radians(ang)), math.sin(math.radians(ang))
 

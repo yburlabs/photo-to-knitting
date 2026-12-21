@@ -25,6 +25,12 @@
     const k = long ? base.wrist / arm : width(base, usual) / p.chest, ease = 2 * p.chest * k - base.chest;
     return { base, long, k: width(base, Math.max(0, Math.min(34, ease))) / p.chest, ease: Math.round(Math.max(0, Math.min(34, ease))) };
   }
+  // Вещь на человеке: длина спереди в долях руки (person.py) переносится на руку того, для кого вяжем.
+  // Спереди видна не вся длина: за плечо уходит около 0,18 руки. Рука по точкам тела (плечевой сустав — запястье) короче табличной
+  // «от шеи до запястья минус полспины»: у женщин в 0,89 раза, у мужчин в 0,80. Всё посчитано на манекенах GarmentCode (папка sim):
+  // 6 свитеров длиной 46–72 см на женском и мужском теле, ошибка длины до 2,4%. Для детей манекена нет: взято женское
+  const OVER = 0.178, ARM = { w: 0.891, m: 0.799, c: 0.891 };
+  const onBody = (o, b) => (o.ratio + OVER) * (b.wrist - b.cross / 2) * ARM[b.group];
   // ease: прибавка к обхвату груди, см; null — как у вещи на фото
   function dress(p, b, ease, { cut = 'drop', kind = 'long', hidden = false } = {}) {
     const z = scale(p, b, { kind, hidden }), free = ease ?? z.ease, grow = b.group === 'c' ? b.chest / z.base.chest : 1, m0 = {};
@@ -38,6 +44,6 @@
     } else { m.sleeve = Math.max(m.sleeve, b.group === 'c' ? 6 : 9); m.cuff = Math.max(m.cuff, m.armhole * .8); }
     m.puff = Math.max(m.puff, m.cuff); return m;
   }
-  const api = { TABLE, person, width, scale, dress };
+  const api = { TABLE, person, width, scale, dress, onBody };
   if (typeof module !== 'undefined') module.exports = api; else root.Body = api;
 })(globalThis);

@@ -23,3 +23,13 @@ assert.equal(person('own', { chest: 94, wrist: 72 }).cross, 40); assert.equal(pe
 // посадку узнаём по фото: вещь шире тела на известную прибавку, снятая в любом масштабе
 for (const want of [2, 10, 25]) { const chest = (94 + want) / 2 * 7, shoulders = chest * .9, p = { ...PHOTOS.узкий[2], chest, hem: chest, shoulders, sleeve: 72 * 7 - shoulders / 2, length: 58 * 7 }, z = scale(p, person('w-M')); assert.ok(Math.abs(z.ease - want) <= 1); assert.ok(Math.abs(dress(p, person('w-M'), null).length - 58) < 1); }
 const part = fine.length / all; console.log('размеры людей: схем', fine.length, 'из', all, refused); assert.ok(part > .9, 'слишком много отказов');
+
+// вещь на человеке: длина по телу. Манекены GarmentCode (sim): видимая длина в долях руки (две медианы отрезков) и настоящая длина
+{
+  const { onBody } = require('../web/body.js');
+  const f = { group: 'w', wrist: 70.9, cross: 39 }, m = { group: 'm', wrist: 84.3, cross: 42.75 }; // таблица при обхвате 90 и 100, как у манекенов
+  for (const [b, ratio, truth] of [[f, 0.848, 46.2], [f, 1.078, 57.8], [f, 1.418, 72.2], [f, 1.054, 57.8], [m, 0.968, 57.8], [m, 1.264, 72.2]])
+    assert.ok(Math.abs(onBody({ ratio }, b) / truth - 1) < 0.025, `${ratio}: ${onBody({ ratio }, b)} против ${truth}`);
+  assert.ok(onBody({ ratio: 1 }, person('w-XS')) < onBody({ ratio: 1 }, person('w-L'))); // у кого рука длиннее, тому и вещь длиннее
+}
+console.log('по телу ok');

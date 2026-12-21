@@ -6,7 +6,7 @@ const list = () => [...Object.keys(FRONTS).filter(k => K.parts[k]).map(k => [k, 
 const cm = v => String(Math.round(v * 2) / 2).replace('.', ',');
 // мерка нужна только некоторым кроям
 const used = k => S.cut === 'none' && ['sleeve', 'cuff', 'puff', 'upper'].includes(k) ? false : k === 'upper' ? S.cut !== 'drop' : k === 'band' ? S.front === 'open' : k === 'collar' ? !(S.front === 'open' && S.neckline === 'v') : true;
-const fresh = () => ({ img: null, taps: [], box: null, cm: 0, focal: 0, contour: null, fit: null, what: 'length', real: '', gs: 20, gr: 28, how: 'knit', ...SHAPES, own: {}, mine: false, fits: '', swatch: '', flat: null, fixes: {}, p: 'front', done: {} });
+const fresh = () => ({ img: null, taps: [], box: null, cm: 0, focal: 0, contour: null, fit: null, what: 'length', real: '', gs: 20, gr: 28, how: 'knit', ...SHAPES, own: {}, mine: false, fits: '', swatch: '', flat: null, fixes: {}, p: 'front', done: {}, body: null });
 let S = fresh(), K = null, Z = null, tex = null, pid = null, sign = 1, busy = false, zoom = 0, turnNo = 0;
 try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.img) S = { ...S, ...o }; } catch { }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } }
@@ -68,6 +68,7 @@ async function cut() {
     let r; try { if (!pid) await upload(); r = await go(); } catch (e) { if (e.code === 422 && !S.taps.pop()) S.box = null;  if (e.code !== 404) throw e; await upload(); r = await go(); }
     S.contour = r.contour; S.box = r.box; overlay(); say('Снимаю мерки…');
     S.fit = await api('fit/' + pid + (S.cut === 'none' ? '?bare=1' : ''), { method: 'POST' });
+    if (!S.drawn && !S.flat) { const b = await api('body/' + pid, { method: 'POST' }).catch(() => ({})); S.body = b.ratio ? b : null; } // вещь на человеке: длина по телу
     const side = { top: 'сверху', bottom: 'снизу', left: 'слева', right: 'справа' }, c = S.fit.cropped;
     if (c.length) say(`Вещь обрезана краем кадра ${c.map(x => side[x]).join(', ')}: мерки там неверные`, true);
     else if (S.fit.iou < .92) say('Форма сложная, выкройка села неточно. Сравните пунктир с вещью, потом поправьте мерки', true);
@@ -114,7 +115,8 @@ function heard() {
   const a = S.seen || {}, t = [], cut = { drop: 'прямой рукав', raglan: 'реглан', yoke: 'круглая кокетка', setin: 'втачной рукав', none: 'без рукавов' }[a.sleeve], list = [cut, { round: 'круглый вырез', v: 'вырез мысом' }[a.neckline], { open: 'застёжка спереди' }[a.front]].filter(Boolean);
   if (list.length) t.push(`По фото похоже на: ${list.join(', ')}. Проверьте выбор ниже.`);
   if (a.texture === 'cables' || a.texture === 'lace') t.push(`На вещи ${a.texture === 'lace' ? 'ажурный узор' : 'косы'}, программа их не передаёт: схема будет гладью.`);
-  if (S.drawn) t.push(`Вещь разложила нейросеть, проверьте длину. На десяти вещах она ошибалась обычно на 10%, короткие вещи удлиняла до 30%. Рисунок она тоже могла изменить.`);
+  if (S.body) t.push(`Вещь на человеке: длину берём по тому, где низ кончается на теле, и переносим на ваш размер.`);
+  if (S.drawn) t.push(S.body ? `Вещь разложила нейросеть: с неё берём фасон, длину по телу на фото. Рисунок она могла изменить.` : `Вещь разложила нейросеть, проверьте длину. На манекене с точными мерками она удлиняла вещь на 9–30%. Рисунок она тоже могла изменить.`);
   $('seen').textContent = t.join(' '); $('seen').hidden = !t.length;
 }
 
@@ -227,7 +229,9 @@ const sized = () => num(S.real) && +S.real >= 10 && +S.real <= 150, inHand = () 
 const cmPx = () => S.cm || (sized() ? S.fit.px[S.what] / +S.real : S.fit.px.chest / Body.width(man(), free())); // пикселей в сантиметре
 function fromPhoto() {
   if (!inHand()) {
-    const m = Body.dress(S.fit.px, man(), free(), style()); m.rib = S.flat ? Math.max(.5, S.flat.rib / cmPx()) : Math.min(6, m.length * .08); m.band = 3;
+    const m = Body.dress(S.fit.px, man(), free(), style());
+    if (S.body && !S.flat) m.length = Body.onBody(S.body, man()); // раскладка длину врёт, низ на теле нет
+    m.rib = S.flat ? Math.max(.5, S.flat.rib / cmPx()) : Math.min(6, m.length * .08); m.band = 3;
     m.collar = Math.max(m.collar, 2.5); m.neck_back = Math.min(m.neck_back, 4); m.neck_depth = Math.max(m.neck_depth, m.neck_back, S.neckline === 'v' ? m.neck * .95 : 0);
     for (const k in m) m[k] = Math.round(m[k] * 2) / 2; return m;
   }

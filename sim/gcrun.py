@@ -12,7 +12,7 @@ props = data_config.Properties("GarmentCode/assets/Sim_props/default_sim_props.y
 props.set_section_stats("sim", fails={}, sim_time={}, spf={}, fin_frame={}, body_collisions={}, self_collisions={})
 props.set_section_stats("render", render_time={})
 os.chdir("GarmentCode")
-paths = PathCofig(in_element_path="../gcin", out_path="../gcout", in_name="sweater", body_name="f_smpl_average_A40", smpl_body=True, add_timestamp=False)
+paths = PathCofig(in_element_path="../gcin", out_path="../gcout", in_name="sweater", body_name=os.environ.get("BODY", "f_smpl_average_A40"), smpl_body=True, add_timestamp=False)
 box = BoxMesh(paths.in_g_spec, props["sim"]["config"]["resolution_scale"])
 box.load()
 box.serialize(paths, store_panels=False, uv_config=props["render"]["config"]["uv_texture"])
