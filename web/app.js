@@ -6,7 +6,7 @@ const list = () => [...Object.keys(FRONTS).filter(k => K.parts[k]).map(k => [k, 
 const cm = v => String(Math.round(v * 2) / 2).replace('.', ',');
 // мерка нужна только некоторым кроям
 const used = k => S.cut === 'none' && ['sleeve', 'cuff', 'puff', 'upper'].includes(k) ? false : k === 'upper' ? S.cut !== 'drop' : k === 'band' ? S.front === 'open' : k === 'collar' ? !(S.front === 'open' && S.neckline === 'v') : true;
-const fresh = () => ({ img: null, taps: [], box: null, cm: 0, focal: 0, contour: null, fit: null, what: 'length', real: '', gs: 20, gr: 28, how: 'knit', ...SHAPES, own: {}, mine: false, fits: '', swatch: '', flat: null, fixes: {}, p: 'front', done: {}, body: null, more: [] });
+const fresh = () => ({ img: null, taps: [], box: null, cm: 0, focal: 0, contour: null, fit: null, what: 'length', real: '', gs: 20, gr: 28, how: 'knit', ...SHAPES, own: {}, mine: false, fits: '', swatch: '', flat: null, fixes: {}, p: 'front', done: {}, body: null, more: [], picked: false });
 let S = fresh(), K = null, Z = null, tex = null, pid = null, sign = 1, busy = false, zoom = 0, turnNo = 0;
 try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.img) S = { ...S, ...o }; } catch { }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } }
@@ -126,7 +126,10 @@ function heard() {
   else if (pose.includes('raised')) t.push('Руки подняты выше плеч: вещь задирается, длину по телу не взять, она по контуру. Проверьте её в «Размерах готовой вещи».');
   else if (pose.length) t.push(`Поза непростая (${pose.map(p => ({ bent: 'руки согнуты', turned: 'человек вполоборота' })[p]).join(', ')}): длина может ошибиться на 15%. Сверьте с фото.`);
   if (S.body && !S.flat) t.push(`Ширину горловины по фото на человеке не прочесть: ${a.collar ? `горловина ${{ narrow: 'узкая', regular: 'обычная', wide: 'широкая' }[a.collar]}, ` : 'считаем обычной, '}берём от ширины спины. Проверьте её.`);
-  if (S.body?.upper && S.cut === 'drop' && !Body.straight(S.body)) t.push('Рукав у плеча шире обычного прямого, похоже на фонарик: пройму берём по размеру человека.');
+  const guess = !a.sleeve && !S.picked && S.cut !== 'none'; // фасон сама программа не различает: на 288 фото DROPS бесплатные способы угадывали 33–59%
+  if (guess) t.push('Помощники не определили рукав, сейчас стоит «Прямой». Посмотрите на плечо на фото и выберите «Рукав» сами: реглан — косой шов от горловины к подмышке, кокетка — круглая, часто с узором вокруг горловины, втачной — шов по краю плеча, прямой — шов ниже плеча, на руке.');
+  $('cut').classList.toggle('ask', guess);
+  if (S.body?.upper && S.cut === 'drop' && !guess && !Body.straight(S.body)) t.push('Рукав у плеча шире обычного прямого, похоже на фонарик: пройму берём по размеру человека.');
   if (S.drawn) t.push(S.body ? `Вещь разложила нейросеть: с неё берём фасон, длину по телу на фото. Рисунок она могла изменить.` : `Вещь разложила нейросеть, проверьте длину. На манекене с точными мерками она удлиняла вещь на 9–30%. Рисунок она тоже могла изменить.`);
   $('seen').textContent = t.join(' '); $('seen').hidden = !t.length;
 }
@@ -323,7 +326,7 @@ function refresh() {
 }
 $('dims').innerHTML = Object.entries(DIMS).map(([k, [t]]) => `<label><span>${t}</span><input id="d_${k}" type="number" inputmode="decimal" step="0.5"></label>`).join('');
 for (const k in DIMS) $('d_' + k).oninput = e => { S.own[k] = e.target.value; refresh(); };
-for (const k of ['what', 'real', 'gs', 'gr', 'how', ...Object.keys(SHAPES)]) $(k).oninput = e => { S[k] = e.target.value; if (['what', 'real', 'who', 'ease', 'bust', 'wrist'].includes(k)) S.own = {}; if (k === 'gs' || k === 'gr') S.mine = true; if (k === 'front') S.done = { ...S.done, front: 0, left: 0, right: 0 }; if (k === 'cut' && S.fit && (S.cut === 'none') !== (S.fit.kind === 'none')) return cut(); // без рукавов: вещь нужно измерить заново
+for (const k of ['what', 'real', 'gs', 'gr', 'how', ...Object.keys(SHAPES)]) $(k).oninput = e => { S[k] = e.target.value; if (['what', 'real', 'who', 'ease', 'bust', 'wrist'].includes(k)) S.own = {}; if (k === 'gs' || k === 'gr') S.mine = true; if (k === 'cut') S.picked = true; if (k === 'front') S.done = { ...S.done, front: 0, left: 0, right: 0 }; if (k === 'cut' && S.fit && (S.cut === 'none') !== (S.fit.kind === 'none')) return cut(); // без рукавов: вещь нужно измерить заново
   refresh(); };
 $('reset').onclick = () => { S.own = {}; refresh(); };
 $('fits').onchange = e => { S.fits = e.target.checked ? seen(K.m) : ''; refresh(); };
