@@ -22,7 +22,7 @@ dL = (float(os.environ.get("LEN", 1)) - 1) * Top
 U, ST, Top = U + dL, ST + dL, Top + dL
 Wh *= float(os.environ.get("WID", 1))
 y0 = float(os.environ.get("NECK", 141)) - Top
-ang = 40
+ang = float(os.environ.get("ANG", 40))  # угол рук манекена вниз от горизонтали
 ca, sa = math.cos(math.radians(ang)), math.sin(math.radians(ang))
 
 

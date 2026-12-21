@@ -51,9 +51,16 @@ ss.levels = 1
 ss.render_levels = 1
 cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
 sc.collection.objects.link(cam)
-cam.location = (0, -3.6, 1.05)
-cam.rotation_euler = (math.radians(90), 0, 0)
-cam.data.lens = 60
+# съёмка: поворот вокруг манекена, высота камеры и объектив; расстояние меняется вместе с объективом, кадр тот же
+yaw, height, lens = (float(os.environ.get(k, v)) for k, v in (("YAW", 0), ("CAM_Z", 1.05), ("LENS", 60)))
+dist = 3.6 * lens / 60
+cam.location = (dist * math.sin(math.radians(yaw)), -dist * math.cos(math.radians(yaw)), height)
+cam.data.lens = lens
+aim = bpy.data.objects.new("aim", None)
+aim.location = (0, 0, 1.0)
+sc.collection.objects.link(aim)
+tr = cam.constraints.new("TRACK_TO")
+tr.target, tr.track_axis, tr.up_axis = aim, "TRACK_NEGATIVE_Z", "UP_Y"
 sc.camera = cam
 for loc, e in (((-2, -3, 3), 2200), ((2.5, -2.5, 2), 1200), ((0, 3, 3), 600)):
     L = bpy.data.objects.new("l", bpy.data.lights.new("l", "AREA"))

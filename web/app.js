@@ -64,11 +64,15 @@ const alertDrop = () => { $('drop').querySelector('span').textContent = 'Не м
 async function cut() {
   await work('Вырезаю…', async () => {
     S.contour = S.fit = tex = null; S.own = {};
+    const hand = S.taps.length || S.box; // вещь обвели или натапали: контур не трогаем
     const go = () => api('cut', post({ id: pid, taps: S.taps, box: S.box }));
     let r; try { if (!pid) await upload(); r = await go(); } catch (e) { if (e.code === 422 && !S.taps.pop()) S.box = null;  if (e.code !== 404) throw e; await upload(); r = await go(); }
     S.contour = r.contour; S.box = r.box; overlay(); say('Снимаю мерки…');
+    if (!S.drawn && !S.flat) { // вещь на человеке: вырезаем по телу и берём длину по нему
+      const b = await api('body/' + pid + (hand ? '' : '?auto=1'), { method: 'POST' }).catch(() => ({}));
+      if (b.contour) { S.contour = b.contour; overlay(); } S.body = b.ratio ? b : null;
+    }
     S.fit = await api('fit/' + pid + (S.cut === 'none' ? '?bare=1' : ''), { method: 'POST' });
-    if (!S.drawn && !S.flat) { const b = await api('body/' + pid, { method: 'POST' }).catch(() => ({})); S.body = b.ratio ? b : null; } // вещь на человеке: длина по телу
     const side = { top: 'сверху', bottom: 'снизу', left: 'слева', right: 'справа' }, c = S.fit.cropped;
     if (c.length) say(`Вещь обрезана краем кадра ${c.map(x => side[x]).join(', ')}: мерки там неверные`, true);
     else if (S.fit.iou < .92) say('Форма сложная, выкройка села неточно. Сравните пунктир с вещью, потом поправьте мерки', true);

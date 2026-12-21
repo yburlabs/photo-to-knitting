@@ -444,8 +444,9 @@ def by_stitches(c: Knit):
 
 
 @app.post("/api/body/{key}")
-def body(key: str):
-    """Вещь на человеке: длина спереди в долях руки (person.py). Человека не видно: пустой ответ."""
+def body(key: str, auto: bool = False):
+    """Вещь на человеке: длина спереди в долях руки (person.py). Человека не видно: пустой ответ.
+    auto: контур нашёлся сам, без тапов. Тогда вырезаем заново по телу, иначе SAM часто берёт человека целиком"""
     p = find(key)
     if p.get("mask") is None:
         return {}
@@ -453,7 +454,14 @@ def body(key: str):
         k = person.points(p["rgb"])
     except Exception:  # модель не скачалась или упала: длину возьмём как раньше
         return {}
-    return person.on_body(k, p["mask"]) or {}
+    out, t = {}, person.taps(k) if auto else None
+    if t:
+        with _turn:
+            m = sam(p, t)
+        if m is not None and m.mean() > 0.01:
+            p["mask"] = m
+            out["contour"] = edge_of(m)
+    return {**out, **(person.on_body(k, p["mask"]) or {})}
 
 
 class Pose(BaseModel):

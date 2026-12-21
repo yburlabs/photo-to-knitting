@@ -43,6 +43,20 @@ def points(rgb):
     return {n: (float(p[0]), float(p[1]), float(s)) for n, p, s in zip(NAMES, r["keypoints"], r["scores"], strict=True)}
 
 
+def taps(k):
+    """Тапы для SAM по телу: вещь на груди, животе и плечах, не вещь на лице и ступнях.
+    Без них SAM на фото человека часто вырезает его целиком. None, если человека не видно."""
+    if min(k[n][2] for n in ("lsh", "rsh", "lhip", "rhip")) < SURE:
+        return None
+    sh = np.mean([k["lsh"][:2], k["rsh"][:2]], axis=0)
+    hip = np.mean([k["lhip"][:2], k["rhip"][:2]], axis=0)
+    sw = abs(k["lsh"][0] - k["rsh"][0])
+    yes = [(sh[0] + dx * sw, sh[1] + t * (hip[1] - sh[1]), 1) for dx in (-0.3, 0.3) for t in (0.3, 0.7)]
+    yes += [((k[s + "sh"][0] + k[s + "el"][0]) / 2, (k[s + "sh"][1] + k[s + "el"][1]) / 2, 1) for s in "lr" if min(k[s + "sh"][2], k[s + "el"][2]) >= SURE]
+    no = [(k[n][0], k[n][1], 0) for n in ("nose", "lan", "ran", "lkn", "rkn") if k[n][2] >= SURE]
+    return yes + no
+
+
 def on_body(k, mask):
     """Длина вещи спереди в долях длины руки. None, если человека или рук не видно."""
     if min(k[n][2] for n in ("lsh", "rsh", "lhip", "rhip")) < SURE:
@@ -63,5 +77,8 @@ def on_body(k, mask):
     hip = (k["lhip"][1] + k["rhip"][1]) / 2
     if hem <= top or top > (k["lsh"][1] + k["rsh"][1]) / 2 + 0.3 * sw:  # верх вещи далеко ниже плеч: это не ворот
         return None
-    return dict(ratio=(hem - top) / arm, top=top, hem=hem, arm=arm, below_hip=(hem - hip) / arm,
+    # чем полнее человек и чем выше подняты руки, тем больше длины уходит в объём тела и в подъём плеч
+    hips = abs(k["lhip"][0] - k["rhip"][0]) / arm
+    lift = float(np.mean([np.degrees(np.arctan2(abs(k[s + "el"][0] - k[s + "sh"][0]), k[s + "el"][1] - k[s + "sh"][1])) for s in "lr" if min(k[s + "sh"][2], k[s + "el"][2]) >= SURE]))
+    return dict(ratio=(hem - top) / arm, top=top, hem=hem, arm=arm, below_hip=(hem - hip) / arm, hips=hips, lift=lift,
                 points={n: [round(v[0], 1), round(v[1], 1), round(v[2], 2)] for n, v in k.items()})

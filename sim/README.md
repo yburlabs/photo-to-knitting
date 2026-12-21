@@ -26,6 +26,8 @@ from the GarmentCode photo 1.19-1.42, and the three variants differed by more th
 
 ## Length from the body
 
-`calibrate.sh` dresses both mannequins in six sweaters from 46 to 72 cm long and two widths. On each photo `person.py` measures the
-visible front length in arm lengths. The garment is about 0.18 arm longer than what shows (the rest goes over the shoulder), and the
-arm between joints is 0.89 (women) or 0.80 (men) of the table's neck-to-wrist minus half the back. With those numbers all six lengths come back within 2.4%; leaving one sweater out of the fit, it comes back within 5%.
+`calibrate.sh` dresses mannequins in sweaters from 46 to 72 cm long: the female and male GarmentCode bodies, both made 0.92 and 1.12 times as wide,
+a mean female body and a T-pose body (`bodies.py` makes the wide and slim ones). `render.py` also takes `YAW`, `CAM_Z` and `LENS` to turn the camera,
+raise it or change the lens. On each photo the program cuts the garment and `person.py` measures the visible front length in arm lengths.
+About 0.3 arm goes over the shoulder, raised arms lift the hem, and the arm between joints is 0.83 (women) or 0.72 (men) of the table's
+neck-to-wrist minus half the back. On 27 photos: median error 1.7%, worst 7.4%; left out of the fit, median 2.1%, worst 8.8%.
