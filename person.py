@@ -57,6 +57,29 @@ def taps(k):
     return yes + no
 
 
+def torso(k, mask, arm, top, low):
+    """Ширина вещи спереди без рукавов, в долях руки: медиана по строкам между проймой и низом.
+    Пиксели у линии руки (плечо-локоть-запястье) считаем рукавом. None, если строк не нашлось."""
+    h, w = mask.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    near = np.zeros_like(mask)
+    for s in "lr":
+        for a, b in (("sh", "el"), ("el", "wr")):
+            if min(k[s + a][2], k[s + b][2]) < SURE:
+                continue
+            p, q = np.array(k[s + a][:2]), np.array(k[s + b][:2])
+            t = np.clip(((xx - p[0]) * (q[0] - p[0]) + (yy - p[1]) * (q[1] - p[1])) / max(1e-6, np.sum((q - p) ** 2)), 0, 1)
+            near |= np.hypot(xx - (p[0] + t * (q[0] - p[0])), yy - (p[1] + t * (q[1] - p[1]))) < 0.16 * arm
+    cx = (k["lsh"][0] + k["rsh"][0]) / 2
+    body = mask & ~near & (np.abs(xx - cx) < 0.8 * arm)  # рисунок может выпасть из маски дырой: берём край, а не сплошной отрезок
+    out = []
+    for y in range(int(top + 0.45 * (low - top)), int(low - 0.05 * arm)):
+        xs = np.flatnonzero(body[y]) if 0 <= y < h else []
+        if len(xs) and xs[0] < cx < xs[-1]:
+            out.append(xs[-1] - xs[0] + 1)
+    return float(np.median(out)) / arm if len(out) >= 5 else None
+
+
 def on_body(k, mask):
     """Длина вещи спереди в долях длины руки. None, если человека или рук не видно."""
     if min(k[n][2] for n in ("lsh", "rsh", "lhip", "rhip")) < SURE:
@@ -77,8 +100,9 @@ def on_body(k, mask):
     hip = (k["lhip"][1] + k["rhip"][1]) / 2
     if hem <= top or top > (k["lsh"][1] + k["rsh"][1]) / 2 + 0.3 * sw:  # верх вещи далеко ниже плеч: это не ворот
         return None
+    width = torso(k, mask, arm, top, min(hem, hip))
     # чем полнее человек и чем выше подняты руки, тем больше длины уходит в объём тела и в подъём плеч
     hips = abs(k["lhip"][0] - k["rhip"][0]) / arm
     lift = float(np.mean([np.degrees(np.arctan2(abs(k[s + "el"][0] - k[s + "sh"][0]), k[s + "el"][1] - k[s + "sh"][1])) for s in "lr" if min(k[s + "sh"][2], k[s + "el"][2]) >= SURE]))
-    return dict(ratio=(hem - top) / arm, top=top, hem=hem, arm=arm, below_hip=(hem - hip) / arm, hips=hips, lift=lift,
+    return dict(ratio=(hem - top) / arm, top=top, hem=hem, arm=arm, below_hip=(hem - hip) / arm, hips=hips, lift=lift, width=width,
                 points={n: [round(v[0], 1), round(v[1], 1), round(v[2], 2)] for n, v in k.items()})

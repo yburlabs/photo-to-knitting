@@ -31,6 +31,9 @@
   // Посчитано на 27 фото манекенов GarmentCode (папка sim): 7 тел, руки на 40° и в стороны, свитеры 46–72 см, разная съёмка.
   // Ошибка длины в середине 1,7%, худшая 7,4%; на фото, не участвовавшем в подборе, в середине 2,1%, худшая 8,8%. Для детей манекена нет: взято женское
   const OVER = 0.302, LIFT = 0.092, ARM = { w: 0.834, m: 0.715, c: 0.834 };
+  // Ширина на человеке: спереди видна ширина торса без рукавов (person.py, width). По ней свободу вещи угадать трудно: на тех же
+  // 27 фото ошибка ширины в середине 3,7%, худшая 7,2%. Но это лучше, чем силуэт с руками: он давал на 12% уже
+  const onBodyWidth = (o, b) => (0.2204 * o.width + 1.1383) * (b.wrist - b.cross / 2) * ARM[b.group] * (b.group === 'm' ? 1.0559 : 1);
   const onBody = (o, b) => (o.ratio + OVER + LIFT * ((o.lift ?? 45) - 45) / 45) * (b.wrist - b.cross / 2) * ARM[b.group];
   // ease: прибавка к обхвату груди, см; null — как у вещи на фото
   function dress(p, b, ease, { cut = 'drop', kind = 'long', hidden = false } = {}) {
@@ -45,6 +48,6 @@
     } else { m.sleeve = Math.max(m.sleeve, b.group === 'c' ? 6 : 9); m.cuff = Math.max(m.cuff, m.armhole * .8); }
     m.puff = Math.max(m.puff, m.cuff); return m;
   }
-  const api = { TABLE, person, width, scale, dress, onBody };
+  const api = { TABLE, person, width, scale, dress, onBody, onBodyWidth };
   if (typeof module !== 'undefined') module.exports = api; else root.Body = api;
 })(globalThis);
