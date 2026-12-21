@@ -5,3 +5,4 @@ __pycache__/
 *.pth
 keys.env
 _check/
+sim/work/
