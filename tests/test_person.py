@@ -44,7 +44,7 @@ def test_neck_and_sleeves_across():
     m[190:215, 225:275] = False  # вырез горловины шириной 50
     import cv2
 
-    for s, x in (("l", 1), ("r", -1)):  # рукава толщиной 40 вдоль линий рук
+    for x in (1, -1):  # рукава толщиной 40 вдоль линий рук
         cv2.line(m.view(np.uint8), (250 + x * 70, 240), (250 + x * 100, 400), 1, 40)
     o = person.on_body(body(), m)
     arm = np.hypot(30, 100) + np.hypot(20, 100)
