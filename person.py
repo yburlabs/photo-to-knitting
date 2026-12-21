@@ -137,7 +137,23 @@ def reach(k):
     return s, float(full[s]), float(full["l" if s == "r" else "r"])
 
 
-def on_body(k, mask):
+def shut(rgb, mask, hem):
+    """Низ вещи упирается в край кадра или в прямую рамку поверх фото (логотип, подпись): настоящего низа не видно."""
+    h, w = mask.shape
+    y = int(round(hem))
+    if y >= h - 3:
+        return True
+    if rgb is None or y < 2:
+        return False
+    g = rgb.astype(np.int16).mean(axis=2)
+    out = ~mask[max(0, y - 6):y + 7].any(axis=0)  # столбцы мимо вещи
+    if out.sum() < 0.2 * w:
+        return False
+    step = np.abs(g[y + 1:min(h, y + 6)] - g[y - 2:min(h, y + 6) - 3]).max(axis=0)  # резкий перепад сразу под низом
+    return bool(np.mean(step[out] > 40) > 0.5)
+
+
+def on_body(k, mask, rgb=None):
     """Длина вещи спереди в долях длины руки. None, если человека или рук не видно."""
     if min(k[n][2] for n in ("lsh", "rsh", "lhip", "rhip")) < SURE:
         return None
@@ -148,6 +164,10 @@ def on_body(k, mask):
     arm, side = 2 * float(np.median(parts)), reach(k)
     if side and side[1] > 1.3 * side[2]:  # одна рука согнута к камере или к стене: на фото она короче, а длиннее настоящей не бывает. Берём прямую
         arm = side[1]
+    trunk = float(np.hypot(*np.subtract(np.add(k["lsh"][:2], k["rsh"][:2]) / 2, np.add(k["lhip"][:2], k["rhip"][:2]) / 2)))
+    folded = trunk > 1.25 * arm  # обе руки согнуты: на манекенах плечи-бёдра 0,93-1,13 руки, здесь рука короче туловища
+    if folded:
+        arm = trunk / 1.03
     cx = (k["lsh"][0] + k["rsh"][0]) / 2
     sw = abs(k["lsh"][0] - k["rsh"][0])
     cols = lambda a, b: [x for x in range(int(cx - b * sw), int(cx + b * sw) + 1) if (a == 0 or abs(x - cx) >= a * sw) and 0 <= x < mask.shape[1] and mask[:, x].any()]
@@ -168,6 +188,7 @@ def on_body(k, mask):
     hips = abs(k["lhip"][0] - k["rhip"][0]) / arm
     lift = float(np.mean([np.degrees(np.arctan2(abs(k[s + "el"][0] - k[s + "sh"][0]), k[s + "el"][1] - k[s + "sh"][1])) for s in "lr" if min(k[s + "sh"][2], k[s + "el"][2]) >= SURE]))
     # поза не как на манекенах: одна рука согнута или человек повернут (плечи на манекенах 0,59-0,72 руки). Длина тогда гуляет сильнее
-    pose = [n for n, bad in (("bent", bool(side and side[1] > 1.3 * side[2])), ("turned", sw / arm < 0.55)) if bad]
+    pose = [n for n, bad in (("bent", bool(side and side[1] > 1.3 * side[2]) or folded), ("turned", sw / arm < 0.55),
+                             ("raised", lift > 95), ("cut", shut(rgb, mask, hem))) if bad]  # raised: локти выше плеч, такого на манекенах не было
     return dict(ratio=(hem - top) / arm, pose=pose, top=top, hem=hem, arm=arm, below_hip=(hem - hip) / arm, hips=hips, lift=lift, width=width, **pieces(k, mask, arm),
                 points={n: [round(v[0], 1), round(v[1], 1), round(v[2], 2)] for n, v in k.items()})

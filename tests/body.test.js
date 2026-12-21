@@ -80,12 +80,15 @@ const part = fine.length / all; console.log('размеры людей: схем
     assert.ok(Math.abs(got.neck / neck - 1) < 0.16, `горловина ${got.neck} против ${neck}`);
   });
 }
-// настоящие фото: DROPS 200-13 (garnstudio.com, id 8952), вещь S длиной 50 см, глубина проймы 18. Взяты только числа с фото
+// настоящие фото DROPS (garnstudio.com, pattern.php?id=…): признаки с фото и длина размера S по схеме. Модели обычно в S, но это не точно.
+// Фото, где низ закрыт логотипом (271-5, 210-36, 223-22 второе) или руки за головой (223-22), страница не мерит, их здесь нет
 {
-  const { onBody, straight, person } = require('../web/body.js');
-  const S = person('w-S'), lean = onBody({ ratio: 0.927, lift: 27.9 }, S), smile = onBody({ ratio: 1.066, lift: 34.8 }, S);
-  assert.ok(Math.abs(lean / 50 - 1) < 0.03, `рука на стене: ${lean}`);
-  assert.ok(Math.abs(smile / 50 - 1) < 0.15, `второе фото: ${smile}`); // рука перед телом согнута, человек вполоборота: страница об этом предупреждает
+  const { onBody, straight, blind, person } = require('../web/body.js');
+  const S = person('w-S'), REAL = [['8952 рука на стене', 0.927, 27.9, 50], ['8952 рука согнута, вполоборота', 1.066, 34.8, 50], ['11105', 0.93, 9, 52],
+    ['12560', 0.889, 12, 44], ['12756', 1.137, 16, 55], ['12756 руки перед собой', 1.16, 14, 55]];
+  const err = REAL.map(([name, ratio, lift, truth]) => { const e = Math.abs(onBody({ ratio, lift }, S) / truth - 1); assert.ok(e < 0.15, `${name}: ${(e * 100).toFixed(1)}%`); return e; }).sort((a, b) => a - b);
+  assert.ok(err[err.length >> 1] < 0.08, 'на настоящих фото в середине ошибка длины больше 8%');
+  assert.ok(blind({ pose: ['cut'] }) && blind({ pose: ['raised', 'bent'] }) && !blind({ pose: ['bent', 'turned'] }) && !blind({}), 'закрытый низ и поднятые руки не мерим');
   assert.ok(!straight({ upper: 0.58 }) && !straight({ upper: 0.79 }), 'рукав-фонарик не прямой');
   assert.ok(straight({ upper: 0.314 }), 'самый широкий прямой рукав манекенов');
 }

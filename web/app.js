@@ -120,7 +120,10 @@ function heard() {
   if (list.length) t.push(`По фото похоже на: ${list.join(', ')}. Проверьте выбор ниже.`);
   if (a.texture === 'cables' || a.texture === 'lace') t.push(`На вещи ${a.texture === 'lace' ? 'ажурный узор' : 'косы'}, программа их не передаёт: схема будет гладью.`);
   if (S.body) t.push(`Вещь на человеке: длину берём по тому, где низ кончается на теле, и переносим на ваш размер.`);
-  if (S.body?.pose?.length) t.push(`Поза непростая (${S.body.pose.map(p => ({ bent: 'рука согнута', turned: 'человек вполоборота' })[p]).join(', ')}): длина может ошибиться на 15%. Сверьте с фото.`);
+  const pose = S.body?.pose || [];
+  if (pose.includes('cut')) t.push('Низ вещи закрыт рамкой или обрезан краем фото: длину по телу не взять, она по контуру. Проверьте её в «Размерах готовой вещи».');
+  else if (pose.includes('raised')) t.push('Руки подняты выше плеч: вещь задирается, длину по телу не взять, она по контуру. Проверьте её в «Размерах готовой вещи».');
+  else if (pose.length) t.push(`Поза непростая (${pose.map(p => ({ bent: 'руки согнуты', turned: 'человек вполоборота' })[p]).join(', ')}): длина может ошибиться на 15%. Сверьте с фото.`);
   if (S.body?.upper && S.cut === 'drop' && !Body.straight(S.body)) t.push('Рукав у плеча шире обычного прямого, похоже на фонарик: пройму берём по размеру человека.');
   if (S.drawn) t.push(S.body ? `Вещь разложила нейросеть: с неё берём фасон, длину по телу на фото. Рисунок она могла изменить.` : `Вещь разложила нейросеть, проверьте длину. На манекене с точными мерками она удлиняла вещь на 9–30%. Рисунок она тоже могла изменить.`);
   $('seen').textContent = t.join(' '); $('seen').hidden = !t.length;
@@ -236,7 +239,7 @@ const cmPx = () => S.cm || (sized() ? S.fit.px[S.what] / +S.real : S.fit.px.ches
 function fromPhoto() {
   if (!inHand()) {
     const m = Body.dress(S.fit.px, man(), free(), style());
-    if (S.body && !S.flat) m.length = Body.onBody(S.body, man()); // раскладка длину врёт, низ на теле нет
+    if (S.body && !S.flat && !Body.blind(S.body)) m.length = Body.onBody(S.body, man()); // раскладка длину врёт, низ на теле нет; закрытый низ не мерим
     if (S.body?.upper && !S.flat && S.cut === 'drop') { // пройма по рукаву у плеча, горловина и манжета из пропорций: спереди их не видно
       m.armhole = Body.straight(S.body) ? Body.onBodyArmhole(S.body, man()) : man().armhole + 1 + free() * .1; m.upper = Math.min(m.upper, m.armhole);
       Object.assign(m, Body.dropParts(m.armhole)); m.puff = Math.max(m.puff, m.cuff);

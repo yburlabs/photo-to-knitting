@@ -461,7 +461,7 @@ def body(key: str, auto: bool = False):
         if m is not None and m.mean() > 0.01:
             p["mask"] = m
             out["contour"] = edge_of(m)
-    return {**out, **(person.on_body(k, p["mask"]) or {})}
+    return {**out, **(person.on_body(k, p["mask"], p["rgb"]) or {})}
 
 
 class Pose(BaseModel):

@@ -67,3 +67,20 @@ def test_bent_arm_and_sleeve_in_front():
 def test_straight_pose_is_plain():
     assert person.on_body(body(lsh=(320, 200, 0.9), rsh=(180, 200, 0.9)), sweater())["pose"] == []
     assert person.on_body(body(), sweater())["pose"] == ["turned"]  # плечи 0,49 руки: повернут
+
+
+def test_hem_under_a_frame_is_not_the_hem():
+    m = sweater(hem=400)
+    rgb = np.full((600, 500, 3), 200, np.uint8)
+    assert not person.shut(rgb, m, 399)  # под низом ровный фон: низ виден
+    rgb[400:600, 20:480] = 255
+    rgb[400:403, 20:480] = 0  # рамка логотипа сразу под низом и дальше по ширине кадра
+    assert person.shut(rgb, m, 399)
+    assert person.shut(None, sweater(hem=600), 599)  # низ на краю кадра
+
+
+def test_both_arms_folded_take_the_trunk():
+    k = body(lsh=(320, 200, 0.9), rsh=(180, 200, 0.9), lel=(330, 260, 0.9), rel=(170, 260, 0.9), lwr=(300, 300, 0.9), rwr=(200, 300, 0.9),
+             lhip=(290, 420, 0.9), rhip=(210, 420, 0.9))
+    o = person.on_body(k, sweater())
+    assert abs(o["arm"] - 220 / 1.03) < 0.5 and "bent" in o["pose"]
