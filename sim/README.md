@@ -28,4 +28,4 @@ from the GarmentCode photo 1.19-1.42, and the three variants differed by more th
 
 `calibrate.sh` dresses both mannequins in six sweaters from 46 to 72 cm long and two widths. On each photo `person.py` measures the
 visible front length in arm lengths. The garment is about 0.18 arm longer than what shows (the rest goes over the shoulder), and the
-arm between joints is 0.89 (women) or 0.80 (men) of the table's neck-to-wrist minus half the back. With those numbers all six lengths come back within 2.4%.
+arm between joints is 0.89 (women) or 0.80 (men) of the table's neck-to-wrist minus half the back. With those numbers all six lengths come back within 2.4%; leaving one sweater out of the fit, it comes back within 5%.
