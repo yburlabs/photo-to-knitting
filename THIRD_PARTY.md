@@ -26,3 +26,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+`web/figure.bin` and `web/figure.json` are body shapes computed by `sim/figure.py` with Anny
+(https://github.com/naver/anny, Copyright (C) 2025 NAVER Corp., Apache License 2.0, http://www.apache.org/licenses/LICENSE-2.0).
+We changed them: fitted to clothing sizes, posed and reduced to a few shapes. Anny builds on MakeHuman assets, released under CC0 1.0.

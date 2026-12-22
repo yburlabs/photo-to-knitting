@@ -32,7 +32,11 @@
   <section id="result" hidden>
     <div class="cols"><div><h2>Связанное полотно</h2><div class="box tall"><canvas id="cloth" role="img" aria-label="Полотно, связанное по схеме"></canvas></div></div>
     <div><h2>Схема</h2><div class="box tall"><canvas id="chart" role="img" aria-label="Схема по клеткам"></canvas></div></div></div>
+    <h2>На фигуре</h2>
+    <p id="plain" class="or"></p>
+    <div class="grid three" id="base"><label><span>Размер</span><select id="who"></select></label><label><span>Рукав</span><select id="cut"><option value="drop">Прямой</option><option value="raglan">Реглан</option><option value="yoke">Кокетка</option><option value="setin">Втачной</option><option value="none">Без рукавов</option></select></label><label><span>Рисунок</span><select id="spread"><option value="all">Повторять по всей вещи</option><option value="one">Один раз спереди</option></select></label></div>
+    <div id="worn"></div>
     <h2>Ряды</h2><p id="order"></p><div class="box"><ol id="lines"></ol></div>
   </section>
 </main>
-<script src="formats.js"></script><script src="cloth.js"></script><script src="chart.js"></script></body></html>
+<script src="formats.js"></script><script src="cloth.js"></script><script src="pattern.js"></script><script src="body.js"></script><script src="figure.js"></script><script src="wear.js"></script><script src="view3d.js"></script><script src="chart.js"></script></body></html>

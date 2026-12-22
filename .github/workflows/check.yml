@@ -18,5 +18,6 @@ jobs:
       - run: node tests/body.test.js
       - run: node tests/color.test.js
       - run: node tests/formats.test.js
+      - run: node tests/wear.test.js
       - run: uvx ruff check .
       - run: uv run --no-project --with pytest --with numpy --with opencv-python-headless --with cma --with scipy --with pillow pytest tests

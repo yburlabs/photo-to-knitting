@@ -36,6 +36,7 @@ function use(d) {
 function show() {
   const P = D.pieces[at], g = gauge(), W = P.rows[0].length, H = P.rows.length; $('parts').innerHTML = D.pieces.length > 1 ? D.pieces.map((p, i) => `<button data-p="${i}" aria-pressed="${i === at}">${esc(p.name)}</button>`).join('') : '';
   $('size').textContent = `Полотно ${(W / g.s * 10).toFixed(1).replace('.', ',')} × ${(H / g.q * 10).toFixed(1).replace('.', ',')} см`; const n = D.colors.map(() => 0); P.rows.flat().forEach(c => { if (c >= 0) n[c]++; }); legend(n);
+  asked();
   Cloth.draw($('cloth'), P, D.colors, { gauge: g, width: Math.max(900, W * 12) }); chart($('chart'), P, g); lines(P);
 }
 // цвет можно сменить, а значку на схеме ещё и назначить вид петли
@@ -78,3 +79,22 @@ $('gs').oninput = $('gr').oninput = () => { if (D) show(); }; $('nw').onchange =
 let from = null; const spot = e => { const r = $('src').getBoundingClientRect(); return [Math.max(0, Math.min(im.width, (e.clientX - r.left) * im.width / r.width)), Math.max(0, Math.min(im.height, (e.clientY - r.top) * im.height / r.height))]; }, frame = (a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
 $('src').onpointerdown = e => { if (im) { from = spot(e); $('src').setPointerCapture(e.pointerId); } }; $('src').onpointermove = e => { if (from) paint(null, frame(from, spot(e))); }; $('src').onpointercancel = () => { from = null; paint(D?.grid); };
 $('src').onpointerup = e => { if (!from) return; const b = frame(from, spot(e)); from = null; if (b[2] - b[0] > 8 && b[3] - b[1] > 8) { area = b.map(Math.round); find(); } else paint(D?.grid); };
+
+// ---------- на фигуре ----------
+// Наш файл хранит размеры вещи: надеваем её саму. Чужую схему кладём рисунком на обычный свитер выбранного размера с плотностью схемы
+$('who').innerHTML = Object.entries(Body.TABLE).map(([g, [t, r]]) => `<optgroup label="${t}">${r.map(v => `<option value="${g}-${v[0]}">${v[0]}</option>`).join('')}</optgroup>`).join(''); $('who').value = 'w-M';
+const KEYS3 = { 'Перед': 'front', 'Левая полочка': 'left', 'Правая полочка': 'right', 'Спинка': 'back', 'Рукав 1': 's1', 'Рукав 2': 's2', 'Кокетка': 'yoke' };
+function whole() { // те же петли, что в файле, иначе не считаем своим
+  if (!D.sizes?.cut) return null; const K = Pattern.calc(D.sizes); if (K.err.length) return null; K.collar = +D.sizes.collar || 0; const cells = {};
+  for (const p of D.pieces) { const k = KEYS3[p.name], P = K.parts[k?.[0] === 's' ? 'sleeve' : k]; if (!P || P.W !== p.rows[0].length || P.rows.length !== p.rows.length) return null; cells[k] = p.rows; } return cells.back ? { K, cells } : null;
+}
+function plain() {
+  const b = Body.person($('who').value), g = gauge(), kid = b.group === 'c', cut = $('cut').value, chest = (b.chest + (kid ? 8 : 10)) / 2, shoulders = cut === 'drop' ? chest : Math.min(chest - 3, b.cross + 1), armhole = b.armhole + 2, P = D.pieces[at], H = P.rows.length, W = P.rows[0].length;
+  const m = { cut, front: 'solid', neckline: 'round', gs: g.s, gr: g.q, chest, hem: chest, length: b.chest * .22 + (kid ? 26 : b.group === 'm' ? 44 : 38), shoulders, neck: b.cross * .5, neck_depth: kid ? 5 : 8, neck_back: 2, slope: kid ? 2.5 : 4, armhole, upper: Math.min(armhole, b.upper / 2 + 3), sleeve: b.wrist - shoulders / 2 - (cut === 'raglan' || cut === 'yoke' ? 1 : 0), cuff: b.upper * .36, puff: 0, rib: kid ? 3 : 5, collar: kid ? 2 : 3, band: 3 };
+  const K = Pattern.calc(m); if (K.err.length) return { error: 'С такой плотностью свитер не складывается: ' + K.err[0] }; K.collar = m.collar; const n = D.colors.map(() => 0); P.rows.flat().forEach(c => { if (c >= 0) n[c]++; }); const main = n.indexOf(Math.max(...n)), all = $('spread').value === 'all', cells = {};
+  for (const [k, Q] of Object.entries({ ...K.parts, s1: K.parts.sleeve, s2: K.parts.sleeve })) { if (k === 'sleeve' || !Q) continue; const x0 = Math.round(Q.W / 2 - W / 2), y0 = all ? K.rib : Math.max(K.rib, Math.round((K.A - K.rib) * .5 + K.rib - H * .35)), lift = k === 'yoke' ? K.A + 1 : 0; cells[k] = Q.rows.map((r, y) => Array.from({ length: Q.W }, (_, x) => { const u = x - x0, v = y + lift - y0; if (r.rib || (!all && (k !== 'front' || u < 0 || u >= W || v < 0 || v >= H))) return main; const c = P.rows[((v % H) + H) % H][((u % W) + W) % W]; return c < 0 ? main : c; })); }
+  return { K, cells, who: { group: b.group, chest: b.chest, arm: b.wrist } };
+}
+const worn = View3D.mount($('worn'), () => { if (!D) return { error: 'Сначала откройте схему' }; const w = whole(), r = w || plain(); return r.error ? r : { ...r, colors: D.colors }; });
+const asked = () => { const w = D && whole(); $('base').hidden = !!w; $('plain').textContent = w ? 'В файле есть размеры, показываем саму вещь.' : 'Рисунок со схемы ляжет на обычный свитер. Размеры свитера условные: вязать по нему нельзя, это примерка рисунка.'; worn.stale(); };
+for (const i of ['who', 'cut', 'spread']) $(i).onchange = asked;

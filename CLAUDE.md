@@ -13,6 +13,7 @@ Personal tool, no commerce. Keep it small: no accounts, no database, no build st
 - No language model in the calculation. A model may only pick the style from a fixed list of answers (`boost.py`); stitches and sizes are never asked.
 - Paid models live in `boost.py` only: each behind a toggle, a circuit breaker and its own key. Spending is counted, not capped. All are on by default. The program must work the same with none of them. Keys stay in `keys.env`, never in git, logs or API answers.
 - `web/chart.html` opens ready charts. Every format in `web/formats.js` becomes the same thing: rows of colour numbers and stitch kinds. A file that does not add up is refused, not guessed; what was simplified goes to `notes`.
+- `web/wear.js` sews the pieces and drapes them on `web/figure.js` in the browser. Spring lengths come only from stitches and rows of the pattern; never tune them to look better. `web/figure.bin` is made once by `sim/figure.py`. The user's photo and measurements stay in the browser, never in git.
 - Colours and stitches are never read from a generated picture as if it were the photo.
 
 Work is done when these pass:
@@ -23,5 +24,6 @@ Work is done when these pass:
     node tests/body.test.js
     node tests/color.test.js
     node tests/formats.test.js
+    node tests/wear.test.js
     uv run --no-project --with pytest --with numpy --with opencv-python-headless --with cma --with scipy --with pillow pytest tests
     uvx ruff check .

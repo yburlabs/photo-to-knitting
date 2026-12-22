@@ -16,6 +16,14 @@ When the garment is knitted in stockinette and the stitches are visible, the pro
 - Embroidered lettering is read stitch by stitch: cells are V-shaped like the stitches, the edge of a thread is where its colour is halfway to the yarn around it, and the grid may drift along the row. On drawn fabric with waves, shade and seven letters, all 3,600 stitches are right (`tests/color.test.js`). Single stitches can be fixed with the pencil on the chart.
 - Photos where the stitches are too small are refused, not guessed.
 
+## On a figure
+
+Below the chart the pieces are sewn and put on a body in the browser; drag to turn. The body follows five measurements
+(height, chest, waist, hips, neck to wrist), all within 6 mm. The cloth keeps the lengths of the pattern: the median stretch is 1-2%, more in a round yoke.
+It shows size, proportions and where the motif lands. It is not a proof of fit: real stretch depends on the yarn, ribbing does not pull in,
+sleeves do not touch the body, and the short rows of a yoke are left out. A yoke with a V-neck is not shown.
+On the ready-chart page a file saved by the program is shown as is; any other chart is laid on a plain sweater to try the motif, not to knit from.
+
 ## Ready charts
 
 `chart.html` goes the other way: it opens a ready chart and draws the knitted fabric.

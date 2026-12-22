@@ -7,7 +7,7 @@ const cm = v => String(Math.round(v * 2) / 2).replace('.', ',');
 // мерка нужна только некоторым кроям
 const used = k => S.cut === 'none' && ['sleeve', 'cuff', 'puff', 'upper'].includes(k) ? false : k === 'upper' ? S.cut !== 'drop' : k === 'band' ? S.front === 'open' : k === 'collar' ? !(S.front === 'open' && S.neckline === 'v') : true;
 const fresh = () => ({ img: null, taps: [], box: null, cm: 0, focal: 0, contour: null, fit: null, what: 'length', real: '', gs: 20, gr: 28, how: 'knit', ...SHAPES, own: {}, mine: false, fits: '', swatch: '', flat: null, fixes: {}, p: 'front', done: {}, body: null, more: [], picked: false });
-let S = fresh(), K = null, Z = null, tex = null, pid = null, sign = 1, busy = false, zoom = 0, turnNo = 0;
+let wornSig = '', S = fresh(), K = null, Z = null, tex = null, pid = null, sign = 1, busy = false, zoom = 0, turnNo = 0;
 try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.img) S = { ...S, ...o }; } catch { }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } }
 const ASK = 'Обведите вещь рамкой';
@@ -323,7 +323,7 @@ function refresh() {
   $('msg').innerHTML = [...errs.map(t => `<p class="err">${t}</p>`), ...warns.map(t => `<p>${t}</p>`)].join('');
   $('low').hidden = !ok || !!S.flat; $('tones').hidden = S.motif === 'none';
   $('result').hidden = $('nowbar').hidden = !K; if (K) gate(m);
-  if (K) { if (!list().some(l => l[0] === S.p)) S.p = list()[0][0]; Z = repaint(colorize()); pieces(); wool(); steps(); draw(); }
+  if (K) { if (!list().some(l => l[0] === S.p)) S.p = list()[0][0]; Z = repaint(colorize()); pieces(); wool(); steps(); draw(); const sig = JSON.stringify([K.m, Z?.colors, S.who]); if (sig !== wornSig) { wornSig = sig; worn.stale(); } }
   overlay(); save();
 }
 $('dims').innerHTML = Object.entries(DIMS).map(([k, [t]]) => `<label><span>${t}</span><input id="d_${k}" type="number" inputmode="decimal" step="0.5"></label>`).join('');
@@ -502,6 +502,8 @@ $('keep').onclick = () => {
   const a = document.createElement('a'), text = Formats.save({ title: 'Вязание по фото', gauge: { s: K.s * 10, q: K.q * 10 }, colors: Z ? Z.colors : [S.fit.color.map(Math.round)], sizes: K.m, steps: [...$('steps').children].map(l => l.textContent), pieces });
   a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = 'схема.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
+// Готовая вещь на фигуре: тело по тому, на кого вяжем
+const worn = View3D.mount($('worn'), () => { const b = man(); return K ? { K, cells: Z?.cells, colors: Z ? Z.colors : [S.fit.color.map(Math.round)], who: b && { group: b.group, chest: b.chest, arm: b.wrist } } : { error: 'Сначала нужна схема' }; });
 $('print').onclick = () => print(); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => K && draw()); let lw = innerWidth; addEventListener('resize', () => { if (innerWidth !== lw && K) { lw = innerWidth; draw(); } });
 
 function show(aim = true) {
