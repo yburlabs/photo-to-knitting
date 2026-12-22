@@ -143,12 +143,12 @@ async function knit(quiet) {
     try { try { if (!pid) await again(); r = await go(); } catch (e) { if (e.code !== 404) throw e; await again(); r = await go(); } }
     catch (e) { if (!quiet || e.code !== 422) throw e; return say(before, bad); }
     const fit = await api('pose', post({ id: r.id, P: r.P, depth: r.depth }));
-    Object.assign(S, { flat: { stitch: r.stitch, row: r.row, rib: r.rib, img: S.img, taps: S.taps, box: S.box, pid }, img: { url: r.url, w: r.w, h: r.h }, contour: null, taps: [], box: null, own: {}, fit, cut: 'drop' });
+    Object.assign(S, { flat: { stitch: r.stitch, row: r.row, rib: r.rib, img: S.img, taps: S.taps, box: S.box, pid }, img: { url: r.url, w: r.w, h: r.h }, contour: null, taps: [], box: null, own: {}, fit, cut: 'drop', motif: S.motif === 'none' ? 'picture' : S.motif }); // петли посчитаны: рисунок виден точно, показываем сразу
     pid = r.id; tex = null; say('Вещь развёрнута, петли посчитаны. Сравните синюю линию с вещью, точки можно двигать');
   });
   show(false); refresh();
 }
-const unknit = () => { const f = S.flat || S.drawn; Object.assign(S, { drawn: null, img: f.img, taps: f.taps, box: f.box, flat: null, fit: null, contour: null, own: {} }); pid = tex = null; show(); refresh(); say('Это исходное фото. Обведите вещь рамкой'); };
+const unknit = () => { const f = S.flat || S.drawn; Object.assign(S, { drawn: null, img: f.img, taps: f.taps, box: f.box, flat: null, fit: null, contour: null, own: {}, motif: 'none' }); pid = tex = null; show(); refresh(); say('Это исходное фото. Обведите вещь рамкой'); };
 $('knit').onclick = () => { if (!busy) S.flat || S.drawn ? unknit() : knit(); };
 // Точки на развёрнутой вещи: двигаем правую половину, левая повторяет
 const spots = () => { const P = S.fit.P, d = S.fit.depth; return { neck: [P.x + P.neck, P.y], shoulder: [P.x + P.shoulder, P.y + P.slope], chest: [P.x + P.chest, P.y + P.armpit], hem: [P.x + P.hem, P.y + P.length], depth: [P.x, P.y + d], rib: [P.x + P.hem / 2, P.y + P.length - S.flat.rib], axis: [P.x, P.y + P.length * .6] }; };

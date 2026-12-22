@@ -40,3 +40,20 @@ console.log('цвета: полосы', same, 'из', H, 'пятно', (ok / H /
   }
   console.log('надпись: неверных петель из', W * T, '—', worst); assert(worst <= 6, 'надпись читается с ошибками');
 }
+
+// Граница двух ниток: в клетке видны обе, среднее похоже на третью пряжу. Лишнего цвета на схеме быть не должно, клетка достаётся той нитке, которой больше
+{
+  const back = [215, 75, 150], lime = [158, 184, 42], white = [239, 248, 212], mix = lime.map((v, i) => Math.round((v + white[i]) / 2)), W = 40, T = 40;
+  const own = [...back, 0, 0, []], yarn = c => [...c, 1, 1, Array(20).fill(c)], both = n => [...mix, 1, 1, [...Array(n).fill(lime), ...Array(20 - n).fill(white)]];
+  const front = Array.from({ length: T }, (_, y) => Array.from({ length: W }, (_, x) => y < 8 || y > 31 || x < 8 || x > 31 ? own : x < 20 ? yarn(lime) : x > 20 ? yarn(white) : both(y % 2 ? 14 : 6)));
+  const z = Color.paint({ front }, 'picture', 20), f = z.cells.front;
+  assert.equal(z.colors.length, 3, 'смесь двух ниток попала на схему отдельным цветом');
+  for (let y = 9; y < 31; y++) assert.equal(f[y][20], f[y][y % 2 ? 12 : 28], `ряд ${y}: клетка на границе не у своей нитки`);
+}
+// Две одинаковые буквы: у второй одна петля ушла в складку, дополняем по первой
+{
+  const back = [215, 75, 150], E = ['.11.', '1..1', '1111', '1...', '1...', '.11.'], blue = [60, 80, 190], red = [200, 30, 30], own = [...back, 0, 0, []];
+  const front = Array.from({ length: 40 }, () => Array.from({ length: 40 }, () => own)); const put = (c, x0, skip) => E.forEach((r, y) => [...r].forEach((v, x) => { if (v === '1' && !(skip && y === 2 && x === 3)) front[15 + y][x0 + x] = [...c, 1, 1, Array(20).fill(c)]; }));
+  put(blue, 8); put(red, 20, true); const f = Color.paint({ front }, 'picture', 20).cells.front;
+  assert.ok(f[17][23] > 0 && f[17][23] === f[17][20], 'петля буквы не дополнена'); assert.equal(f[17][24], 0);
+}

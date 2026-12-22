@@ -140,7 +140,7 @@
   // Цвет клетки по площади: если чужой нитки почти половина, клетка её, смесь с фоном не берём
   function cell(own, other, part) {
     const mid = a => a.length ? [0, 1, 2].map(i => { const v = a.map(p => p[i]).sort((x, y) => x - y); return v[v.length >> 1]; }) : null;
-    return { part, other: mid(other), own: mid(own) };
+    return { part, other: mid(other), own: mid(own), px: other };
   }
   // Читает петли развёрнутой вещи. Вернёт функцию (x, y): x петель от середины, y рядов от верха схемы W × T.
   // stitch, row: размер петли вещи в пикселях; rs, rr: во сколько раз петель и рядов на схеме больше, чем на вещи
@@ -186,7 +186,7 @@
     rows.map((r, y) => r.map((_, x) => !!r[x] && bridge(y, x))).forEach((r, y) => r.forEach((v, x) => { if (v) on[y][x] = true; }));
     return rows.map((r, y) => r.map((c, x) => { if (!c) return null; const up = part(y + 1, x), down = part(y - 1, x), side = on[y][x - 1] && part(y, x - 1) > .8 || on[y][x + 1] && part(y, x + 1) > .8;
       const mine = on[y][x] || c.part > (side ? .46 : .36) && c.part >= up && c.part > down && !on[y + 1]?.[x] && !on[y - 1]?.[x];
-      return mine && c.other || !c.own ? [...c.other, 1, c.part] : [...c.own, 0, c.part]; })); // четвёртое число: чужая нитка или основная, пятое: какую часть клетки она занимает
+      return mine && c.other || !c.own ? [...c.other, 1, c.part, c.px || []] : [...c.own, 0, c.part]; })); // четвёртое число: чужая нитка или основная, пятое: какую часть клетки она занимает, дальше точки этой нитки
   }
   // Рисунок по петлям. Основная пряжа в складках темнеет и уходит в другой оттенок: узнаём её по тону,
   // по ней же считаем, как лежит свет, и убираем тень с остальных цветов. Палитру берём с чистых петель, без смеси на границах
@@ -232,13 +232,48 @@
       for (let turn = 0; turn < 5; turn++) { const add = []; raw.forEach((r, y) => r.forEach((v, x) => { if (v !== -2) return; let best = [Infinity, -1];
         clean.forEach((c, i) => { let by = 0; for (const j of [-1, 0, 1]) for (const k of [-1, 0, 1]) if (raw[y + j]?.[x + k] === i + 1) by = Math.max(by, j && k ? 1 : 2); if (!by && turn < 4) return; const d = way(fix[y][x], c) - 5 * by; if (d < best[0]) best = [d, i + 1]; });
         if (best[0] < (turn < 4 ? 8 : Infinity)) add.push([y, x, best[1]]); })); add.forEach(([y, x, v]) => { raw[y][x] = v; }); }
-      out[k] = letters(lonely(raw).map(r => r.map(v => v < 0 ? 0 : v)), clean, parts[k], fix, colors, n, way);
+      out[k] = twins(borders(letters(lonely(raw).map(r => r.map(v => v < 0 ? 0 : v)), clean, parts[k], fix, colors, n, way), clean, parts[k], fix), parts[k]);
     }
     const used = new Set(Object.values(out).flat(2)), left = colors.map((_, i) => i).filter(i => !i || used.has(i)); // цвета, которых на схеме не осталось, не показываем
     for (const k in out) out[k] = out[k].map(r => r.map(v => left.indexOf(v)));
     return { colors: left.map(i => colors[i]), cells: out };
   }
   // Буква вышита одной ниткой: отдельная тонкая фигура получает один цвет, посчитанный по её самым чистым клеткам
+  // Куски рисунка: клетки чужих ниток, которые касаются друг друга (хотя бы углом)
+  function figures(rows, same = () => true) {
+    const seen = new Set(), all = [];
+    rows.forEach((r, y0) => r.forEach((c, x0) => { if (c < 1 || seen.has(y0 + ' ' + x0)) return; const todo = [[y0, x0]], f = []; seen.add(y0 + ' ' + x0);
+      while (todo.length) { const [y, x] = todo.pop(); f.push([y, x]); for (const j of [-1, 0, 1]) for (const i of [-1, 0, 1]) { const k = y + j + ' ' + (x + i), v = rows[y + j]?.[x + i]; if (v > 0 && !seen.has(k) && same(v, c)) { seen.add(k); todo.push([y + j, x + i]); } } } all.push(f); }));
+    return all;
+  }
+  // Граница двух ниток внутри рисунка. В клетке видны обе, и среднее похоже на третью пряжу, которой в вещи нет.
+  // Настоящий цвет держится пятном, а смесь лежит полоской между своими двумя цветами: её клетки раздаём им по точкам фото
+  function borders(rows, set, rgb, fix) {
+    const out = rows.map(r => r.slice()), at = (y, x) => out[y]?.[x] ?? 0;
+    const solid = (y, x) => [[0, 0], [0, -1], [-1, 0], [-1, -1]].some(([j, i]) => [[0, 0], [0, 1], [1, 0], [1, 1]].every(([a, b]) => at(y + j + a, x + i + b) === at(y, x)));
+    const vote = (y, x, pool, spots) => { const px = rgb[y][x][5] || [], bend = lab(rgb[y][x].slice(0, 3))[0] - fix[y][x][0], n = {}; if (px.length < 5) return 0; // свет в клетке уже оценён
+      const far = {}; for (const v of pool) { let g = 0; while (g < 8 && !spots[v].some(([a, b]) => Math.max(Math.abs(a - y), Math.abs(b - x)) <= g + 1)) g++; far[v] = 1.5 * g; } // нитка рядом вероятнее дальней
+      for (const p of px) { const c = lab(p); c[0] -= bend; const k = pool.map(v => [Math.sqrt(dist(c, set[v - 1])) + far[v], v]).reduce((a, b) => a[0] <= b[0] ? a : b)[1]; n[k] = (n[k] || 0) + 1; } return +Object.entries(n).sort((a, b) => b[1] - a[1])[0][0]; };
+    for (const f of figures(rows)) {
+      if (f.length < 60) continue; // буквы и мелочь: там линия в одну петлю настоящая
+      const count = {}; for (const [y, x] of f) { const c = at(y, x), n = count[c] ||= { n: 0, core: 0, by: {} }; n.n++; const near = [[0, 1], [0, -1], [1, 0], [-1, 0]].map(([j, i]) => at(y + j, x + i)); n.core += near.every(v => v === c);
+        for (const v of new Set([-1, 0, 1].flatMap(j => [-1, 0, 1].map(i => at(y + j, x + i))))) if (v && v !== c) n.by[v] = (n.by[v] || 0) + 1; }
+      const between = (c, a, b) => { const p = set[c - 1], d = set[b - 1].map((v, i) => v - set[a - 1][i]), t = d.reduce((s, v, i) => s + v * (p[i] - set[a - 1][i]), 0) / d.reduce((s, v) => s + v * v, 0); return t > .1 && t < .9 && dist(p, d.map((v, i) => set[a - 1][i] + v * t)) < 200; };
+      const all = Object.keys(count).map(Number), fake = all.filter(c => count[c].core < count[c].n * .08 && all.some(a => all.some(b => a < b && a !== c && b !== c && count[a].n > count[c].n && count[b].n > count[c].n && (count[c].by[a] || 0) + (count[c].by[b] || 0) > count[c].n * .8 && between(c, a, b))));
+      const pool = all.filter(c => !fake.includes(c) && count[c].core > 0); if (pool.length < 2) continue;
+      const spots = {}; for (const v of pool) spots[v] = f.filter(([y, x]) => at(y, x) === v && solid(y, x));
+      const todo = f.filter(([y, x]) => !pool.includes(at(y, x)) || !solid(y, x)), next = todo.map(([y, x]) => [y, x, vote(y, x, pool, spots)]);
+      for (const [y, x, v] of next) if (v) out[y][x] = v;
+    }
+    return lonely(out);
+  }
+  // Одна и та же буква вяжется одинаково. Если две почти совпали, а у одной не хватает петли или двух (край ушёл в складку), дополняем по другой
+  function twins(rows, rgb) {
+    const out = rows.map(r => r.slice()), box = figures(rows, (a, b) => a === b).filter(f => f.length > 7 && f.length < 60).map(f => { const y = Math.min(...f.map(p => p[0])), x = Math.min(...f.map(p => p[1])); return { y, x, c: rows[f[0][0]][f[0][1]], has: new Set(f.map(p => p[0] - y + ' ' + (p[1] - x))), h: Math.max(...f.map(p => p[0])) - y, w: Math.max(...f.map(p => p[1])) - x }; });
+    for (const a of box) for (const b of box) if (a !== b && a.h === b.h && a.w === b.w && a.has.size < b.has.size) { const miss = [...b.has].filter(k => !a.has.has(k)); if (miss.length > 2 || a.has.size + miss.length !== b.has.size) continue;
+      for (const k of miss) { const [j, i] = k.split(' ').map(Number); if (rgb[a.y + j]?.[a.x + i] && !out[a.y + j][a.x + i]) out[a.y + j][a.x + i] = a.c; } }
+    return out;
+  }
   function letters(rows, set, rgb, fix, colors, n, way) {
     const seen = rows.map(r => r.map(() => false)), out = rows.map(r => r.slice()), near = (a, b) => a === b || dist(set[a - 1], set[b - 1]) < 1600;
     rows.forEach((r, y0) => r.forEach((c0, x0) => {
