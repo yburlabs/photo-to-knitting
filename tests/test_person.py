@@ -26,7 +26,9 @@ def sweater(top=190, hem=400):
 def test_ratio_of_arm():
     o = person.on_body(body(), sweater())
     arm = np.hypot(30, 100) + np.hypot(20, 100)  # две медианы отрезков плечо-локоть и локоть-запястье
-    assert abs(o["ratio"] - 210 / arm) < 0.01 and o["hem"] == 399 and o["below_hip"] < 0
+    assert abs(o["arm"] - arm) < 0.01 and o["hem"] == 399 and o["below_hip"] < 0
+    trunk = 220  # плечи на 200, бёдра на 420: туловище длиннее руки/1,009 — мерка длины по нему, верх не выше плеч на 0,146 мерки
+    assert abs(o["ratio"] - (399 - max(190, 200 - 0.146 * trunk / 1.009)) / (trunk / 1.009)) < 0.01
 
 
 def test_no_person_no_answer():

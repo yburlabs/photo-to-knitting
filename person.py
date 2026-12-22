@@ -226,5 +226,12 @@ def on_body(k, mask, rgb=None):
     # поза не как на манекенах: одна рука согнута или человек повернут (плечи на манекенах 0,59-0,72 руки). Длина тогда гуляет сильнее
     pose = [n for n, bad in (("bent", bool(side and side[1] > 1.3 * side[2]) or folded), ("turned", sw / arm < 0.55),
                              ("raised", lift > 95), ("cut", shut(rgb, mask, hem))) if bad]  # raised: локти выше плеч, такого на манекенах не было
-    return dict(ratio=(hem - top) / arm, pose=pose, reach=cuff_at(k, mask), top=top, hem=hem, arm=arm, below_hip=(hem - hip) / arm, hips=hips, lift=lift, width=width, **pieces(k, mask, arm),
+    # мерка для длины: рука или туловище, что длиннее. Согнутые руки на фото короче, туловище реже (на манекенах плечи-бёдра 1,01 руки).
+    # На 26 фото DROPS ошибка длины 12,8% -> 9%. Верх не выше плеч на 0,146 мерки (так на всех манекенах): высокий воротник — не верх
+    scale = max(arm, trunk / 1.009)
+    top = max(top, (k["lsh"][1] + k["rsh"][1]) / 2 - 0.146 * scale)
+    knees = min(k["lkn"][2], k["rkn"][2]) >= SURE and ((k["lkn"][1] + k["rkn"][1]) / 2 - (k["lhip"][1] + k["rhip"][1]) / 2) / max(trunk, 1) < 0.45
+    if knees:  # сидит: колени почти на уровне бёдер, вещь собирается на животе (на манекенах 0,66 и ниже)
+        pose.append("sitting")
+    return dict(ratio=(hem - top) / scale, pose=pose, reach=cuff_at(k, mask), top=top, hem=hem, arm=arm, below_hip=(hem - hip) / arm, hips=hips, lift=lift, width=width, **pieces(k, mask, arm),
                 points={n: [round(v[0], 1), round(v[1], 1), round(v[2], 2)] for n, v in k.items()})
