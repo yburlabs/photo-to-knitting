@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Готовая схема в полотно</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M11 4l5 3 5-3 8 6-4 7-3-2v13H10V15l-3 2-4-7z' fill='%23136f63'/></svg>">
+<link rel="stylesheet" href="style.css"></head><body>
+<main id="app" class="empty">
+  <section id="left">
+    <p><a href="./">← Вязание по фото</a></p>
+    <h1>Готовая схема</h1>
+    <label id="drop" class="drop"><input id="file" type="file"><b>Выбрать файл схемы</b><span>PNG, JPG, PDF, Knotty XML, Knitspeak, DesignaKnit .stp и .pat, .cut, knitout .k, наш .json</span></label>
+    <p id="say" role="status"></p>
+    <div id="picture" hidden>
+      <div class="bar" id="pages" role="group" aria-label="Страницы"></div>
+      <div id="stage" class="free"><canvas id="src" aria-label="Загруженная картинка"></canvas></div>
+      <p class="or">Красная рамка — найденная сетка. Если она не на месте, обведите саму схему без подписей.</p>
+      <div class="grid three"><label><span>Петель в ширину</span><input id="nw" type="number" min="1" max="1000"></label><label><span>Рядов в высоту</span><input id="nh" type="number" min="1" max="3000"></label><div class="bar"><button id="whole">Найти на всей картинке</button></div></div>
+    </div>
+    <div id="notes"></div>
+  </section>
+  <section id="right" hidden>
+    <h2 id="title"></h2>
+    <div class="bar" id="parts" role="group" aria-label="Детали"></div>
+    <h3>Плотность</h3>
+    <div class="grid two"><label><span>Петель в 10 см</span><input id="gs" type="number" inputmode="decimal" step="0.5" min="5" max="50"></label><label><span>Рядов в 10 см</span><input id="gr" type="number" inputmode="decimal" step="0.5" min="5" max="70"></label></div>
+    <p id="size" class="or"></p>
+    <h3>Легенда</h3>
+    <ul id="wool" class="legend2"></ul>
+    <h3>Сохранить</h3>
+    <div class="bar"><button data-save="render">Полотно, PNG</button><button data-save="png">Схема, PNG</button><button data-save="xml">Knotty XML</button><button data-save="json">Файл программы</button></div>
+  </section>
+  <section id="result" hidden>
+    <div class="cols"><div><h2>Связанное полотно</h2><div class="box tall"><canvas id="cloth" role="img" aria-label="Полотно, связанное по схеме"></canvas></div></div>
+    <div><h2>Схема</h2><div class="box tall"><canvas id="chart" role="img" aria-label="Схема по клеткам"></canvas></div></div></div>
+    <h2>Ряды</h2><p id="order"></p><div class="box"><ol id="lines"></ol></div>
+  </section>
+</main>
+<script src="formats.js"></script><script src="cloth.js"></script><script src="chart.js"></script></body></html>

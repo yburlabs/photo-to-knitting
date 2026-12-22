@@ -496,6 +496,12 @@ $('chart').onclick = e => { const g = $('chart')._g, i = Math.floor((4 + g.H - e
 $('back').onclick = () => to((S.done[S.p] || 0) - 1);
 $('ok').onclick = () => { const d = S.done[S.p] || 0; if (d < part().rows.length) return to(d + 1); const x = list()[list().findIndex(l => l[0] === S.p) + 1]; if (x) { S.p = x[0]; draw(); save(); } else $('steps').scrollIntoView({ block: 'center' }); };
 $('zi').onclick = () => { zoom = Math.min(6, zoom + 1); draw(); }; $('zo').onclick = () => { zoom = Math.max(0, zoom - 1); draw(); };
+// Вся схема одним файлом: детали по петлям, цвета, плотность, размеры и сборка. Открывается на странице готовой схемы
+$('keep').onclick = () => {
+  const pieces = list().map(([key, name]) => { const P = part(key), z = Z?.cells[key], has = (r, x) => r.seg.some(([a, b]) => x >= a && x < b); return { name, rows: P.rows.map((r, i) => Array.from({ length: P.W }, (_, x) => has(r, x) ? z ? z[i][x] : 0 : -1)), kinds: P.rows.map(r => Array.from({ length: P.W }, (_, x) => !has(r, x) ? 'x' : r.rib && x % 2 ? 'p' : 'k')) }; });
+  const a = document.createElement('a'), text = Formats.save({ title: 'Вязание по фото', gauge: { s: K.s * 10, q: K.q * 10 }, colors: Z ? Z.colors : [S.fit.color.map(Math.round)], sizes: K.m, steps: [...$('steps').children].map(l => l.textContent), pieces });
+  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = 'схема.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
 $('print').onclick = () => print(); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => K && draw()); let lw = innerWidth; addEventListener('resize', () => { if (innerWidth !== lw && K) { lw = innerWidth; draw(); } });
 
 function show(aim = true) {

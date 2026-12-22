@@ -2,7 +2,7 @@
 # requires-python = ">=3.11,<3.14"
 # dependencies = [
 #   "fastapi==0.168.3", "uvicorn==0.54.0", "python-multipart==0.0.32",
-#   "rembg[cpu]==2.0.94", "garmentiq==0.0.4.11", "cma==4.6.0", "pooch", "scipy", "tqdm", "transformers",
+#   "rembg[cpu]==2.0.94", "garmentiq==0.0.4.11", "cma==4.6.0", "pooch", "scipy", "tqdm", "transformers", "pypdfium2",
 # ]
 # ///
 """Фото вещи → контур → мерки. Расчёт петель живёт в web/pattern.js и работает в браузере."""
@@ -469,6 +469,31 @@ class Pose(BaseModel):
     P: dict[str, float]
     depth: float
     focal: float | None = None
+
+
+@app.post("/api/pdf")
+def pdf(file: UploadFile = File(...)):
+    """Страницы PDF со схемой картинками: дальше сетку на них ищет страница."""
+    import pypdfium2
+    data = file.file.read(40_000_001)
+    if len(data) > 40_000_000:
+        raise HTTPException(413, "PDF больше 40 МБ")
+    with _turn:
+        try:
+            doc = pypdfium2.PdfDocument(data)
+        except pypdfium2.PdfiumError as e:
+            raise HTTPException(422, "PDF не открылся: он повреждён или под паролем") from e
+        pages = []
+        try:
+            for i in range(min(len(doc), 20)):
+                w, h = doc[i].get_size()
+                shot = doc[i].render(scale=min(200 / 72, 3000 / max(w, h, 1))).to_pil().convert("RGB")
+                out = io.BytesIO()
+                shot.save(out, "PNG")
+                pages.append("data:image/png;base64," + base64.b64encode(out.getvalue()).decode())
+        finally:
+            doc.close()
+    return {"pages": pages}
 
 
 @app.post("/api/pose")

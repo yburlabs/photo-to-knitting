@@ -16,6 +16,24 @@ When the garment is knitted in stockinette and the stitches are visible, the pro
 - Embroidered lettering is read stitch by stitch: cells are V-shaped like the stitches, the edge of a thread is where its colour is halfway to the yarn around it, and the grid may drift along the row. On drawn fabric with waves, shade and seven letters, all 3,600 stitches are right (`tests/color.test.js`). Single stitches can be fixed with the pencil on the chart.
 - Photos where the stitches are too small are refused, not guessed.
 
+## Ready charts
+
+`chart.html` goes the other way: it opens a ready chart and draws the knitted fabric.
+
+| File | What is read |
+|---|---|
+| PNG, JPG, scan, PDF | the grid is found by itself or inside a frame you draw; colours; symbols are sorted by shape and you say what each one means |
+| Knotty XML | stitches, colours, gauge |
+| Knitspeak text | stitches row by row; repeats are stretched to a width where all rows add up |
+| DesignaKnit .stp, .pat and .cut | colours (stitch types are not documented openly) |
+| knitout .k | the fabric the machine would knit, simplified for tubes and partial rows |
+| knittingpattern JSON | stitches and colours |
+| our .json | everything, saved with «Сохранить схему в файл» |
+
+It saves the fabric as PNG, the chart as PNG (one pixel per stitch), Knotty XML and our .json. Stitchmastery .knt2 is closed: export a PNG from it. KnitML is not read: no files or live programs were found.
+
+Checked on public samples: knitout-examples, Knotty, knittingpattern, AYAB test files (the .stp also against DAKimport), DROPS charts with symbols, and one chart drawn eight ways (with a grid, labels, as a compressed JPG, scaled): at most 2 wrong cells of 5400, 3 with dots over the colours. Two different symbols that look alike in a small picture can be split or mixed, so check the legend.
+
 ## Run
 
 You need [uv](https://docs.astral.sh/uv/) (`brew install uv` on a Mac).

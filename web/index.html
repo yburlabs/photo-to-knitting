@@ -8,6 +8,7 @@
   <section id="left">
     <h1>Вязание по фото</h1>
     <label id="drop" class="drop"><input id="file" type="file" accept="image/*"><b>Выбрать фото</b><span>Вещь целиком, разложена на полу, снята сверху</span></label>
+    <p class="or">Есть готовая схема? <a href="chart.html">Откройте файл и посмотрите полотно</a></p>
     <div id="work" hidden>
       <div id="stage"><img id="img" alt="Фото вещи"><svg id="over" aria-hidden="true"></svg></div>
       <p id="say" role="status"></p>
@@ -87,8 +88,8 @@
     </div>
     <h2>Сборка</h2>
     <ol class="steps" id="steps"></ol>
-    <button id="print">Напечатать эту деталь</button>
+    <div class="bar"><button id="print">Напечатать эту деталь</button><button id="keep">Сохранить схему в файл</button></div>
   </section>
 </main>
 <div class="now" id="nowbar" hidden><p id="now" aria-live="polite"></p><button id="back">Назад</button><button id="ok">Готово</button></div>
-<script src="pattern.js"></script><script src="body.js"></script><script src="color.js"></script><script src="app.js"></script></body></html>
+<script src="pattern.js"></script><script src="body.js"></script><script src="color.js"></script><script src="formats.js"></script><script src="app.js"></script></body></html>
