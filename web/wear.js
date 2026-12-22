@@ -2,6 +2,7 @@
 // Длины пружин берутся из петель и рядов схемы, поэтому размер вещи на фигуре тот же, что будет у связанной
 (function (root) {
   const CELL = 1.35; // шаг сетки, см
+  const PULL = .86; // ворот из резинки уже своего основания: на фото розового свитера верх ворота 0,86 ширины у шва
   // ---------- сетка одной детали ----------
   function mesh(P, s, q, lines) {
     const T = P.rows.length, sx = Math.max(1, Math.round(CELL * s)), ys = [...new Set([0, ...lines.filter(y => y > 0 && y < T), T])].sort((a, b) => a - b).flatMap((y, i, a) => { if (!i) return [y]; const n = Math.max(1, Math.round((y - a[i - 1]) / q / CELL)); return Array.from({ length: n }, (_, k) => Math.round(a[i - 1] + (y - a[i - 1]) * (k + 1) / n)); }).filter((y, i, a) => y !== a[i - 1]);
@@ -9,7 +10,8 @@
     const vert = (j, c, x) => { const k = j * 4096 + c; let v = id.get(k); if (v === undefined) { v = X.length; id.set(k, v); X.push(x ?? c * sx); Y.push(ys[j]); } else if (x !== undefined) X[v] = x; return v; };
     const run = (j, [a, b]) => { let l = col(a), r = col(b); if (r <= l) r = l + 1; return Array.from({ length: r - l + 1 }, (_, i) => vert(j, l + i, i === 0 ? a : i === r - l ? b : undefined)); };
     for (let j = 0; j + 1 < ys.length; j++) {
-      const lo = rowAt(Math.min(ys[j] + 1, ys[j + 1] - 1)), hi = rowAt(ys[j + 1] - 1), n = Math.min(lo.length, hi.length);
+      const start = i => rowAt(Math.min(ys[i] + 1, ys[i + 1] - 1)), top = ys[j + 1], cut = top === T || lines.includes(top), lo = start(j); let hi = cut ? rowAt(top - 1) : start(j + 1); if (hi.length !== lo.length) hi = rowAt(top - 1); // косой край идёт ровно, ступенька остаётся только там, где закрывают петли
+      const n = Math.min(lo.length, hi.length);
       for (let k = 0; k < n; k++) {
         const A = run(j, lo[k]), B = run(j + 1, hi[k]), a0 = col(lo[k][0]), b0 = col(hi[k][0]), l = Math.max(a0, b0), r = Math.min(a0 + A.length, b0 + B.length) - 1; if (r < l) continue;
         for (let i = a0; i < l; i++) tri.push([A[i - a0], A[i - a0 + 1], B[0]]); for (let i = b0; i < l; i++) tri.push([B[i - b0 + 1], B[i - b0], A[0]]);
@@ -101,7 +103,7 @@
       const up = line(n); up.forEach((v, i) => plane.set(v, [i * wide[n][0] / m / s, 0, 'yoke'])); return K.open ? [up.reverse(), 'band'] : [up.slice(0, m).reverse()];
     }
     // Планки, горловина и край проймы: полоски резинки, поднятые по краю
-    const plain = (w, h, place, key) => { const m = Math.max(1, Math.round(w / CELL)), n = Math.max(2, Math.round(h / CELL)), M = { X: [], Y: [], tri: [], quad: [], W: w * s, T: h * q, s, q }; for (let j = 0; j <= n; j++) for (let i = 0; i <= m; i++) { M.X.push(M.W * i / m); M.Y.push(M.T * j / n); } for (let j = 0; j < n; j++) for (let i = 0; i < m; i++) M.quad.push([j * (m + 1) + i, j * (m + 1) + i + 1, (j + 1) * (m + 1) + i + 1, (j + 1) * (m + 1) + i]); const g = add(key, 'rib', M, place); note(g, key); return [g, m, n]; };
+    const plain = (w, h, place, key, flat) => { const m = Math.max(1, Math.round(w / CELL)), n = Math.max(2, Math.round(h / CELL)), M = { X: [], Y: [], tri: [], quad: [], W: w * s, T: h * q, s, q }; for (let j = 0; j <= n; j++) for (let i = 0; i <= m; i++) { M.X.push(M.W * i / m); M.Y.push(M.T * j / n); } for (let j = 0; j < n; j++) for (let i = 0; i < m; i++) M.quad.push([j * (m + 1) + i, j * (m + 1) + i + 1, (j + 1) * (m + 1) + i + 1, (j + 1) * (m + 1) + i]); const g = add(key, 'rib', M, place, flat && ((a, b) => flat(M, a, b))); note(g, key); return [g, m, n]; };
     if (K.open) {
       const w = K.gap / s, tor = torso(-1, 0), low = K.yoke ? T : N, total = low + (K.yoke ? K.parts.yoke.rows.filter(r => !r.short).length : 0);
       const [g, m, n] = plain(w, total / q, (x, y) => tor(x - w * s / 2, y), 'band'), col = i => Array.from({ length: n + 1 }, (_, j) => g.base + j * (m + 1) + i), inner = (f, right) => { const a = end(f.M, 0, right), b = end(f.M, low, right); return V(f, right ? part(f.loop, a, b) : part(f.loop, b, a).reverse()); };
@@ -109,11 +111,11 @@
     }
     const around = (chain, pick, h, key, away) => { // кольцо резинки; петли равномерно по краю
       const w = pick / s, m = Math.max(12, Math.round(w / CELL)), c = chain.filter((v, i) => i === 0 || v !== chain[i - 1]), P = v => pos.slice(3 * v, 3 * v + 3), mid = [0, 1, 2].map(k => c.reduce((t, v) => t + pos[3 * v + k], 0) / c.length), len = [0]; c.forEach((v, i) => { if (i) len.push(len[i - 1] + (gap(c[i - 1], v) || .3)); }); len.push(len.at(-1) + .3); const C = [...c, c[0]], spot = t => { const L = t * len.at(-1); let j = 1; while (j < C.length - 1 && len[j] < L) j++; const k = (L - len[j - 1]) / (len[j] - len[j - 1] || 1), a = P(C[j - 1]), b = P(C[j]); return a.map((v, i) => v + k * (b[i] - v)); };
-      const mm = Math.max(1, Math.round(w / CELL)), [g, m2, n] = plain(w, h, (x, y, v) => { const p = spot((v % (mm + 1)) / mm), t = y / q; return away(p, mid, t); }, key), line = Array.from({ length: m2 + 1 }, (_, i) => g.base + i);
+      const mm = Math.max(1, Math.round(w / CELL)), [g, m2, n] = plain(w, h, (x, y, v) => { const p = spot((v % (mm + 1)) / mm), t = y / q; return away(p, mid, t); }, key, (M, a, b) => [M.X[a] / s * (M.Y[a] || M.Y[b] ? PULL : 1), M.Y[a] / q]), line = Array.from({ length: m2 + 1 }, (_, i) => g.base + i);
       line.forEach((v, i) => plane.set(v, [w * i / m2, 0, key])); zip(line, C, len); for (let j = 0; j <= n; j++) seams.push([g.base + j * (m2 + 1), g.base + j * (m2 + 1) + m2, g.base + j * (m2 + 1) + m2, 0]);
     };
     const tall = K.open && K.vee ? K.m.band : K.collar; // у полочек с мысом планка идёт вокруг шеи
-    if (tall > 0) around(neck.flat(), K.open && K.vee ? K.rim + 2 * Math.round(K.neck.nd * .75) + K.gap : K.pick, tall, 'collar', (p, m, t) => { const d = Math.hypot(p[0] - m[0], p[1] - m[1]) || 1, k = Math.max(.55, 1 - t * .35 / d * 2); return [m[0] + (p[0] - m[0]) * k, m[1] + (p[1] - m[1]) * k, p[2] + t * .7]; });
+    if (tall > 0) around(neck.flat().reverse(), K.open && K.vee ? K.rim + 2 * Math.round(K.neck.nd * .75) + K.gap : K.pick, tall, 'collar', (p, m, t) => { const d = Math.hypot(p[0] - m[0], p[1] - m[1]) || 1, k = Math.max(.55, 1 - t * .35 / d * 2); return [m[0] + (p[0] - m[0]) * k, m[1] + (p[1] - m[1]) * k, p[2] + t * .7]; });
     return { pos: Float32Array.from(pos), uv: Float32Array.from(uv), faces: Uint32Array.from(faces.flat()), springs, seams, groups, G, K };
   }
 

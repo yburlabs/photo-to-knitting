@@ -20,7 +20,7 @@ When the garment is knitted in stockinette and the stitches are visible, the pro
 
 Below the chart the pieces are sewn and put on a body in the browser; drag to turn. The body follows five measurements
 (height, chest, waist, hips, neck to wrist), all within 6 mm. The cloth keeps the lengths of the pattern: the median stretch is 1-2%, more in a round yoke.
-It shows size, proportions and where the motif lands. It is not a proof of fit: real stretch depends on the yarn, ribbing does not pull in,
+It shows size, proportions and where the motif lands. It is not a proof of fit: real stretch depends on the yarn, ribbing at the hem and cuffs does not pull in (the collar does, by 14%, as on the pink sweater),
 sleeves do not touch the body, and the short rows of a yoke are left out. A yoke with a V-neck is not shown.
 On the ready-chart page a file saved by the program is shown as is; any other chart is laid on a plain sweater to try the motif, not to knit from.
 

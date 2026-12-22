@@ -10,6 +10,9 @@ let n = 0; for (const [who, chest, m] of [['w', 94, W], ['m', 104, man], ['c', 6
   if (cut === 'yoke' && neckline === 'v') { assert.throws(() => Wear.sew(K, B), /мысом/); continue; }
   const D = Wear.sew(K, B), X = Wear.drape(D, B); X.step(260); const c = X.check(), P = D.pos; n++;
   assert.ok(P.every(Number.isFinite), name); assert.ok(c.stretch[1] > .98 && c.stretch[1] < 1.03, `${name}: растяжение ${c.stretch}`); assert.ok(c.seam[1] < .6, `${name}: швы ${c.seam}`); assert.ok(c.inside < c.n * .004, `${name}: внутри тела ${c.inside}`);
+  // ворот пришит лицом наружу: рядом со швом он и вещь смотрят в одну сторону
+  const N = new Float32Array(P.length), T = D.faces, C = D.G.collar, own = v => C && v >= C.base && v < C.base + C.M.X.length; for (let i = 0; i < T.length; i += 3) { const [a, b, c] = [3 * T[i], 3 * T[i + 1], 3 * T[i + 2]], u = [0, 1, 2].map(o => P[b + o] - P[a + o]), v = [0, 1, 2].map(o => P[c + o] - P[a + o]), m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; for (const k of [a, b, c]) for (let o = 0; o < 3; o++) N[k + o] += m[o]; }
+  const edge = D.seams.filter(([a, b]) => own(a) !== own(b)), wrong = edge.filter(([a, b]) => [0, 1, 2].reduce((t, o) => t + N[3 * a + o] * N[3 * b + o], 0) < 0).length; assert.ok(edge.length > 20 && wrong < edge.length * .1, `${name}: ворот наизнанку, ${wrong} из ${edge.length}`);
   // не сползла: верх спинки у шеи, низ на своём месте
   const g = D.G.back, z = i => P[3 * (g.base + i) + 2], top = Math.max(...g.M.X.map((_, i) => z(i))), low = Math.min(...g.M.X.map((_, i) => z(i))), nape = B.V[3 * B.point.nape + 2]; if (cut !== 'yoke') { assert.ok(nape - top < 12, `${name}: сползла на ${(nape - top).toFixed(1)}`); assert.ok(Math.abs(top - low - m.length) < m.length * .14, `${name}: длина ${(top - low).toFixed(1)}`); }
 }
